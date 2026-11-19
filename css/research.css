@@ -228,6 +228,13 @@
   margin-top: 2.4rem;
 }
 
+/* Hold the list's place while it loads, so the pager and the sections below it
+   do not jump once the publications arrive. */
+#publications-container[aria-busy="true"] { min-height: 100vh; }
+@media (scripting: enabled) {
+  #publications-container:has(> noscript) { min-height: 100vh; }
+}
+
 .pub-item {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -844,6 +851,8 @@
   }
   .pub-thumb { min-height: 0; }
   .pagination { margin-top: 2rem; }
+  .page-numbers { gap: 0.25rem; }
+  .page-numbers span.ellipsis { width: 1.25rem; }
   .collab-wrapper { padding: 0 48px; }
   .collab-container { padding-inline: clamp(0px, calc((100% - 292px) / 2), 2rem); }
   .scroll-btn { width: 44px; height: 44px; padding: 0.65rem; }

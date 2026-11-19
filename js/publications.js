@@ -474,7 +474,8 @@ function updatePagination(total) {
   if (!pages || !prev || !next) return;
 
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
-  const max = 5;
+  // Phones show a three-page window so the pager stays on a single row.
+  const max = window.matchMedia("(max-width: 480px)").matches ? 3 : 5;
   let s = Math.max(1, currentPage - Math.floor(max / 2));
   let e = Math.min(totalPages, s + max - 1);
   if (e - s + 1 < max) s = Math.max(1, e - max + 1);

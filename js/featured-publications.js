@@ -289,7 +289,9 @@ function renderHeroPublications(pubs) {
               alt="Paetzold Lab group photo"
               loading="eager"
               fetchpriority="high"
-              decoding="async">
+              decoding="async"
+              width="1200"
+              height="675">
           </figure>
         </div>
         <div class="slide-content paper-slide-content lab-intro-content">
@@ -397,7 +399,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               <h3 title="${escapeHTML(p.title)}">${escapeHTML(p.title)}</h3>
               ${venue ? `<p class="pub-card-venue" title="${escapeHTML(p.venue || venue)}">${escapeHTML(venue)}</p>` : ""}
               <div class="pub-metrics">
-                ${p.citations ? `<span class="metric">${escapeHTML(p.citations)} citations</span>` : ""}
+                ${p.citations ? `<span class="metric">${escapeHTML(p.citations)} citation${+p.citations === 1 ? "" : "s"}</span>` : ""}
                 ${members.shown.map(m => `<span class="metric">${escapeHTML(m)}</span>`).join("")}
                 ${members.hidden ? `<span class="metric">+${members.hidden}</span>` : ""}
               </div>
