@@ -1035,13 +1035,22 @@ def keyword_categories(text: str) -> List[str]:
     return list(dict.fromkeys(categories))
 
 
+def end_at_sentence(text: str) -> str:
+    """Drop a trailing fragment left by a length cap, if a sentence ends in the second half."""
+    clean = text.rstrip()
+    if clean.endswith((".", "!", "?", "\u2026")):
+        return clean
+    end = max(clean.rfind(". "), clean.rfind("! "), clean.rfind("? "))
+    return clean[: end + 1] if end >= len(clean) // 2 else clean
+
+
 def first_sentences(text: str, max_chars: int = 500) -> str:
     clean = re.sub(r"\s+", " ", text or "").strip()
     if not clean:
         return ""
     parts = re.split(r"(?<=[.!?])\s+", clean)
     summary = " ".join(parts[:3]).strip()
-    return summary[:max_chars].rstrip()
+    return summary if len(summary) <= max_chars else end_at_sentence(summary[:max_chars])
 
 
 def extract_abstract_section(text: str, max_chars: int = 1400) -> str:
@@ -1071,7 +1080,77 @@ def extract_abstract_section(text: str, max_chars: int = 1400) -> str:
             stop_candidates.append(idx)
     stop = min(stop_candidates) if stop_candidates else min(len(clean), start + max_chars)
     abstract = clean[start:stop].strip()
-    return abstract[:max_chars].rstrip()
+    if stop_candidates and len(abstract) <= max_chars:
+        return abstract
+    # The cut fell at the length cap rather than at the next heading.
+    return end_at_sentence(abstract[:max_chars])
+
+
+# Typographic leftovers of PDF text extraction: ligatures, soft hyphens and
+# non-breaking spaces.
+TEXT_ARTIFACTS = str.maketrans({"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", "\u00ad": "", "\u00a0": " "})
+LINE_BREAK_HYPHEN = re.compile(r"\b([A-Za-zÀ-ÿ]{2,})- ([a-zß-ÿ]+)")
+# "pre- and post-operative": a suspended hyphen, not a broken word.
+SUSPENDED_HYPHEN_WORDS = {"and", "or", "nor", "to", "vs", "versus", "und", "oder"}
+# "lesion- wise": the line broke at a real hyphen.
+HYPHENATED_SUFFIXES = {"wise", "based", "level", "specific", "aware", "free", "driven", "guided", "like", "related"}
+ARXIV_STAMP = re.compile(r"\s*arXiv:\d{4}\.\d{4,5}(?:v\d+)?\s+\[[\w.\-]+\]\s+\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}\s*")
+# Page chrome that scraping or PDF extraction returns in place of an abstract.
+BOILERPLATE_TEXT = re.compile(
+    r"doi\.org/|preparing to download|vulnerability disclosure|publikationsserver|check for updates|"
+    r"published in partnership|appears at the end of the paper",
+    flags=re.IGNORECASE,
+)
+MIN_DESCRIPTION_CHARS = 60
+
+
+def _join_line_break_hyphen(match: "re.Match[str]") -> str:
+    left, right = match.group(1), match.group(2)
+    if right in SUSPENDED_HYPHEN_WORDS:
+        return match.group(0)
+    if right in HYPHENATED_SUFFIXES:
+        return f"{left}-{right}"
+    return left + right
+
+
+def clean_extracted_text(value: Any) -> str:
+    """Tidy an abstract or summary taken from a PDF, a web page or Scholar."""
+    # A soft hyphen after a real one ("patient-\u00ad centred") marks a line break.
+    text = re.sub("-\u00ad\\s*", "-", trim(value)).translate(TEXT_ARTIFACTS)
+    # ASCII whitespace only: thin spaces inside "3 × 3 mm" are intentional.
+    text = re.sub(r"[ \t\r\n\f\v]+", " ", text).strip()
+    if not text:
+        return ""
+    text = re.sub(r"\\url\s*\{([^}]*)\}", r" \1", text)
+    text = re.sub(r"(https?://[\w.\-]+)\. (com|org|io|net|edu)\b", r"\1.\2", text)
+    stamp = ARXIV_STAMP.search(text)
+    if stamp:
+        # The margin stamp of an arXiv PDF. After a finished sentence the rest
+        # is the next page; inside a sentence only the stamp is noise.
+        head = text[: stamp.start()].rstrip()
+        text = head if head.endswith((".", "!", "?")) else f"{head} {text[stamp.end():]}"
+    text = re.sub(r"\s*(?:\bThe\s+)?Manuscript received\b.*$", "", text)
+    text = LINE_BREAK_HYPHEN.sub(_join_line_break_hyphen, text)
+    # "to obtain.In this work": a sentence break lost in extraction (URLs excluded).
+    text = " ".join(
+        token if "/" in token or "@" in token else re.sub(r"(?<=[a-z]{3})\.(?=[A-Z][a-z])", ". ", token)
+        for token in text.split(" ")
+    )
+    text = re.sub(r"\(\s+", "(", text)
+    text = re.sub(r"\s+([,;)])", r"\1", text)
+    text = re.sub(r"\s+\.(?=\s|$)", ".", text)
+    text = re.sub(r" {2,}", " ", text)
+    return re.sub(r"^[\s\u2014\u2013\-:.]+", "", text).strip()
+
+
+def is_usable_description(value: Any, title: Any = "") -> bool:
+    """False for text that would only show a visitor the title again or page chrome."""
+    text = trim(value)
+    if len(text) < MIN_DESCRIPTION_CHARS:
+        return False
+    if title and canonical_duplicate_key(text) == canonical_duplicate_key(trim(title)):
+        return False
+    return not BOILERPLATE_TEXT.search(text[:300])
 
 
 def title_similarity(left: str, right: str) -> float:
@@ -1282,6 +1361,11 @@ def normalize_publication_records(
         primary = trim(item.get("primary_category"))
         item["primary_category"] = primary if primary in inferred_categories else (inferred_categories[0] if inferred_categories else None)
 
+        for text_field in ("abstract", "summary"):
+            if text_field in item:
+                cleaned = clean_extracted_text(item.get(text_field))
+                item[text_field] = cleaned if is_usable_description(cleaned, title) else ""
+
         venue = compact_venue(item.get("venue"))
         item["venue"] = venue
         item["venue_tag"] = venue.upper() if venue else None
@@ -1304,6 +1388,10 @@ def normalize_publication_records(
             groups[key] = []
         groups[key].append(pub)
     return apply_promotion_overrides([merge_duplicate_group(groups[key]) for key in order])
+
+
+# Titles must agree almost exactly before a missing abstract is taken from the match.
+OPENALEX_ABSTRACT_MIN_SCORE = 0.95
 
 
 def openalex_work_url(work_id: str) -> str:
@@ -1360,6 +1448,16 @@ def openalex_landing_url(work: Dict[str, Any]) -> str:
     return trim(location.get("landing_page_url")) or trim(work.get("doi"))
 
 
+def openalex_abstract(work: Dict[str, Any]) -> str:
+    """Rebuild the abstract from OpenAlex's inverted index (word -> positions)."""
+    index = work.get("abstract_inverted_index") or {}
+    if not isinstance(index, dict):
+        return ""
+    words = sorted((position, word) for word, positions in index.items() for position in positions or [])
+    text = clean_extracted_text(" ".join(word for _, word in words))
+    return re.sub(r"^(?:Abstract|Summary)\b[:.\s]*", "", text)
+
+
 def normalize_doi(value: Any) -> str:
     doi = trim(value)
     doi = re.sub(r"^https?://(dx\.)?doi\.org/", "", doi, flags=re.IGNORECASE)
@@ -1412,6 +1510,10 @@ def verify_publications_with_openalex(
             item["url"] = landing_url
         if oa_url.lower().endswith(".pdf") and not trim(item.get("pdf_link")):
             item["pdf_link"] = oa_url
+        if score >= OPENALEX_ABSTRACT_MIN_SCORE and not is_usable_description(item.get("abstract"), title):
+            abstract = openalex_abstract(work)
+            if is_usable_description(abstract, title):
+                item["abstract"] = abstract
 
         item["metadata_verified"] = {
             "source": "openalex",
@@ -2135,7 +2237,11 @@ def enrich_publication(
                     source_text = f"{source_text} {pdf_text}"
                     abstract_section = extract_abstract_section(pdf_text)
                     if overwrite or not trim(enriched.get("abstract")):
-                        enriched["abstract"] = abstract_section or first_sentences(pdf_text, max_chars=1200)
+                        # Without an "Abstract" heading the first sentences are
+                        # often the journal header; keep them only if readable.
+                        candidate = clean_extracted_text(abstract_section or first_sentences(pdf_text, max_chars=1200))
+                        if is_usable_description(candidate, title):
+                            enriched["abstract"] = candidate
                 if should_refresh_thumbnail(
                     enriched,
                     overwrite=overwrite,
@@ -2202,7 +2308,9 @@ def enrich_publication(
         if inferred and (overwrite or not enriched.get("categories")):
             enriched["categories"] = inferred
         if not trim(enriched.get("summary")):
-            enriched["summary"] = first_sentences(trim(enriched.get("abstract")) or source_text)
+            # Only a real abstract makes a summary; the title alone would be
+            # repeated under itself on the publication list.
+            enriched["summary"] = first_sentences(trim(enriched.get("abstract")))
 
     categories_list = enriched.get("categories") or []
     if categories_list and not enriched.get("primary_category"):

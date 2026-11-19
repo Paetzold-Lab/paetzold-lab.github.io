@@ -100,6 +100,74 @@ class PipelineTests(unittest.TestCase):
         report = pipeline.audit_publications([{"title": "Same title"}] * 2, members=[], allowed_categories={})
         self.assertEqual(report["summary"]["duplicate_title_groups"], 1)
 
+    def test_extracted_text_is_repaired_without_touching_real_hyphens(self):
+        clean = pipeline.clean_extracted_text
+        self.assertEqual(clean("\u2014 Whole-slide pathol- ogy is bur- densome.  How- ever, it scales"),
+                         "Whole-slide pathology is burdensome. However, it scales")
+        self.assertEqual(clean("pre- and post-operative, train- and test-time, lesion- wise"),
+                         "pre- and post-operative, train- and test-time, lesion-wise")
+        self.assertEqual(clean("a signi\ufb01cant bene\ufb01t for patient-\u00ad centred care (UMLS )"),
+                         "a significant benefit for patient-centred care (UMLS)")
+        self.assertEqual(clean("costly to obtain.In this work, code is at\\url {https://github. com/a/B.Net}."),
+                         "costly to obtain. In this work, code is at https://github.com/a/B.Net.")
+        self.assertEqual(clean("3\u2009\u00d7\u20093\u2009mm scans"), "3\u2009\u00d7\u20093\u2009mm scans")
+        finished = "It is not in any grading system. arXiv:2301.04525v2 [eess.IV] 20 Mar 2023 2 Holland et al. Fig. 1"
+        self.assertEqual(clean(finished), "It is not in any grading system.")
+        self.assertEqual(clean("ribs are oriented arXiv:2505.05004v1 [cs.CV] 8 May 2025 more downwards."),
+                         "ribs are oriented more downwards.")
+        self.assertEqual(clean("led to a kappa of 0.71. The Manuscript received December 23rd, 20"), "led to a kappa of 0.71.")
+        once = clean("Coher- ence tomography of the retinopa- thy cohort.")
+        self.assertEqual(clean(once), once)
+
+    def test_placeholder_text_is_not_a_description(self):
+        usable = pipeline.is_usable_description
+        title = "clDice - a Novel Topology-Preserving Loss Function for Tubular Structure Segmentation"
+        self.assertFalse(usable(title, title))
+        self.assertFalse(usable("here", title))
+        self.assertFalse(usable("Preparing to download ... HHS Vulnerability Disclosure", title))
+        self.assertFalse(usable("nature communications Article https://doi.org/10.1038/x A lab-on-a-chip for monitoring", title))
+        self.assertTrue(usable("Accurate segmentation of tubular, network-like structures is relevant to many fields.", title))
+
+    def test_normalization_cleans_text_and_drops_repeated_titles(self):
+        title = "A deliberately long publication title that used to be repeated as its own summary"
+        publications = [
+            {"id": "a", "title": title, "summary": title, "abstract": ""},
+            {"id": "b", "title": "Another paper", "abstract": " Vessel seg- mentation is challeng- ing, and it matters in clinical practice. "},
+        ]
+        first, second = pipeline.normalize_publication_records(publications, members=[], allowed_categories={}, dedupe=False)
+        self.assertEqual(first["summary"], "")
+        self.assertEqual(second["abstract"], "Vessel segmentation is challenging, and it matters in clinical practice.")
+        self.assertNotIn("summary", second)
+
+    def test_length_capped_text_ends_at_a_sentence(self):
+        text = "Abstract. " + "This sentence is complete. " * 80
+        abstract = pipeline.extract_abstract_section(text, max_chars=300)
+        self.assertLessEqual(len(abstract), 300)
+        self.assertTrue(abstract.endswith("complete."))
+        capped = pipeline.first_sentences("One sentence that is fairly long here. Two. " + "word " * 200, max_chars=60)
+        self.assertEqual(capped, "One sentence that is fairly long here. Two.")
+        self.assertEqual(pipeline.first_sentences("Short. Text."), "Short. Text.")
+
+    def test_openalex_abstract_fills_only_an_unusable_abstract(self):
+        words = "Abstract Accurate segmentation of tubular structures such as vessels is relevant to many fields of research .".split()
+        index = {}
+        for position, word in enumerate(words):
+            index.setdefault(word, []).append(position)
+        work = {"id": "W1", "title": "Tubular structure segmentation", "abstract_inverted_index": index}
+        expected = "Accurate segmentation of tubular structures such as vessels is relevant to many fields of research."
+        self.assertEqual(pipeline.openalex_abstract(work), expected)
+        self.assertEqual(pipeline.openalex_abstract({"abstract_inverted_index": None}), "")
+        kept = "An existing abstract that is perfectly readable and must therefore not be replaced."
+        publications = [{"title": "Tubular structure segmentation", "abstract": "here"},
+                        {"title": "Tubular structure segmentation", "abstract": kept}]
+        with patch.object(pipeline, "openalex_best_match", return_value=(work, 1.0)):
+            filled, untouched = pipeline.verify_publications_with_openalex(publications, request_delay=0)
+        self.assertEqual(filled["abstract"], expected)
+        self.assertEqual(untouched["abstract"], kept)
+        with patch.object(pipeline, "openalex_best_match", return_value=(work, 0.9)):
+            loose, = pipeline.verify_publications_with_openalex(publications[:1], request_delay=0)
+        self.assertEqual(loose["abstract"], "here")
+
     def test_cli_rejects_unsafe_paths_and_invalid_options(self):
         for options in (
             ["--audit", "--preview-output", str(pipeline.DEFAULT_INPUT)],
