@@ -2632,3 +2632,264 @@ button:disabled { cursor: default; opacity: 0.45; }
   .hero-field { display: none; }
   .motion-tilt { transform: none; }
 }
+
+/* ===== Liquid glass =====
+   Controls that float over imagery are drawn as glass: a light tint, a short
+   frosted blur with extra saturation, a bright rim lit from the upper left with
+   a fainter echo at the lower right, and a soft inner glow along the bottom.
+   In Chromium, js/glass.js also sets --glass-lens to an SVG displacement filter,
+   so the rim bends what passes behind it like the edge of a convex lens.
+   Without backdrop-filter support, or with reduced transparency, the opaque
+   look above stays. */
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .header {
+    background: rgba(255, 255, 255, 0.7);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border-bottom-color: rgba(17, 24, 28, 0.08);
+    box-shadow:
+      inset 0 -1px 0 rgba(255, 255, 255, 0.7),
+      0 10px 30px -22px rgba(17, 24, 28, 0.35);
+  }
+
+  /* Rim highlight shared by every glass control. */
+  .carousel-arrow::before,
+  .hero-btn::before,
+  .pub-scroll-btn::before,
+  .paper-zoom-close::before,
+  .search-result-item::before {
+    content: "";
+    position: absolute;
+    inset: var(--glass-rim-inset, -1px);
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg,
+      rgba(255, 255, 255, var(--glass-rim-strength, 0.95)) 0%,
+      rgba(255, 255, 255, 0.2) 30%,
+      rgba(255, 255, 255, 0) 50%,
+      rgba(255, 255, 255, 0.12) 72%,
+      rgba(255, 255, 255, calc(var(--glass-rim-strength, 0.95) * 0.7)) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  .hero-btn,
+  .search-result-item {
+    position: relative;
+  }
+
+  /* Banner arrows: clear lenses over the bright side of the banner. */
+  .carousel-arrow {
+    background: rgba(255, 255, 255, 0.34);
+    border-color: rgba(255, 255, 255, 0.45);
+    color: #111;
+    -webkit-backdrop-filter: blur(3px) saturate(170%) brightness(1.05);
+    backdrop-filter: var(--glass-lens,) blur(3px) saturate(170%) brightness(1.05);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.85),
+      inset 0 -8px 14px -10px rgba(255, 255, 255, 0.9),
+      0 6px 18px rgba(0, 0, 0, 0.16),
+      0 0 0 0.5px rgba(0, 0, 0, 0.1);
+  }
+
+  .carousel-arrow:hover {
+    background: rgba(255, 255, 255, 0.55);
+  }
+
+  /* Slide indicators sit in a smoked-glass capsule, so the white bars stay
+     readable where they cross the bright half of the banner. */
+  .carousel-indicators {
+    border-radius: 999px;
+    background: rgba(18, 18, 18, 0.26);
+    -webkit-backdrop-filter: blur(8px) saturate(160%);
+    backdrop-filter: var(--glass-lens,) blur(8px) saturate(160%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+      inset 0 -10px 18px -14px rgba(255, 255, 255, 0.35),
+      0 8px 24px rgba(0, 0, 0, 0.16);
+  }
+
+  /* Banner buttons: tinted glass for the main action, clear glass for the rest. */
+  .hero-btn {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.9));
+    border-color: rgba(255, 255, 255, 0.6);
+    -webkit-backdrop-filter: blur(10px) saturate(180%);
+    backdrop-filter: blur(10px) saturate(180%);
+    box-shadow:
+      inset 0 1px 1px #fff,
+      inset 0 -10px 18px -14px rgba(17, 24, 28, 0.1),
+      0 12px 24px rgba(0, 0, 0, 0.18);
+  }
+
+  .hero-btn:hover {
+    background: #fff;
+  }
+
+  .hero-btn.secondary {
+    --glass-rim-strength: 0.7;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.22);
+    -webkit-backdrop-filter: blur(4px) saturate(170%) brightness(1.15);
+    backdrop-filter: var(--glass-lens,) blur(4px) saturate(170%) brightness(1.15);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      inset 0 -12px 20px -16px rgba(255, 255, 255, 0.5),
+      0 10px 24px rgba(0, 0, 0, 0.22);
+  }
+
+  .hero-btn.secondary:hover,
+  .hero-btn.secondary:focus-visible {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+
+  .hero-paper-kicker span,
+  .hero-paper-member {
+    -webkit-backdrop-filter: blur(6px) saturate(160%);
+    backdrop-filter: blur(6px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .hero-paper-kicker span:first-child {
+    box-shadow: inset 0 1px 1px #fff, 0 6px 14px rgba(0, 0, 0, 0.18);
+  }
+
+  /* Featured-publication scroll buttons float over the cards as round lenses. */
+  .pub-scroll-btn {
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.4);
+    border-color: rgba(255, 255, 255, 0.6);
+    color: #111;
+    -webkit-backdrop-filter: blur(2px) saturate(180%) brightness(1.04);
+    backdrop-filter: var(--glass-lens,) blur(2px) saturate(180%) brightness(1.04);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.9),
+      inset 0 -8px 14px -10px rgba(255, 255, 255, 0.9),
+      0 6px 18px rgba(17, 24, 28, 0.16),
+      0 0 0 0.5px rgba(17, 24, 28, 0.14);
+  }
+
+  .pub-scroll-btn:hover {
+    background: rgba(255, 255, 255, 0.6);
+    box-shadow:
+      inset 0 1px 1px #fff,
+      inset 0 -8px 14px -10px #fff,
+      0 8px 22px rgba(17, 24, 28, 0.2),
+      0 0 0 0.5px rgba(17, 24, 28, 0.18);
+  }
+
+  .paper-zoom-close {
+    background: rgba(255, 255, 255, 0.5);
+    border-color: rgba(255, 255, 255, 0.55);
+    -webkit-backdrop-filter: blur(6px) saturate(180%);
+    backdrop-filter: var(--glass-lens,) blur(6px) saturate(180%);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.9),
+      inset 0 -8px 14px -10px rgba(255, 255, 255, 0.8),
+      0 6px 16px rgba(17, 24, 28, 0.18),
+      0 0 0 0.5px rgba(17, 24, 28, 0.16);
+  }
+
+  .paper-zoom-close:hover,
+  .paper-zoom-close:focus-visible {
+    background: rgba(255, 255, 255, 0.75);
+  }
+
+  /* The glass rim covers the border that used to darken on focus. */
+  .paper-zoom-close:focus-visible {
+    outline: 2px solid #111;
+    outline-offset: 2px;
+  }
+
+  /* Search results: dark frosted glass over the dimmed page. */
+  .search-result-item {
+    --glass-rim-inset: 0;
+    --glass-rim-strength: 0.45;
+    background: rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+    box-shadow:
+      inset 0 -14px 24px -20px rgba(255, 255, 255, 0.35),
+      0 12px 30px rgba(0, 0, 0, 0.24);
+  }
+
+  .search-result-item:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  /* Wide screens: the main navigation becomes a glass capsule whose current
+     page is a raised lens, in place of the underline. */
+  @media (min-width: 1025px) {
+    .top-nav ul {
+      gap: 0.15rem;
+      /* The negative margin keeps the header's row height, so the logo and
+         search button stay where they were. */
+      margin: -2px 0;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(17, 24, 28, 0.045);
+      box-shadow:
+        inset 0 0 0 1px rgba(17, 24, 28, 0.07),
+        inset 0 1px 2px rgba(17, 24, 28, 0.06),
+        0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .top-nav ul li a {
+      padding: 0.4rem 0.95rem;
+      border-radius: 999px;
+      transition: color var(--transition-medium), background var(--transition-medium), box-shadow var(--transition-medium);
+    }
+
+    .top-nav ul li a::after {
+      display: none;
+    }
+
+    .top-nav ul li a:hover {
+      background: rgba(255, 255, 255, 0.6);
+    }
+
+    .top-nav ul li a.active {
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow:
+        inset 0 1px 1px #fff,
+        inset 0 -6px 10px -8px rgba(17, 24, 28, 0.12),
+        0 1px 3px rgba(17, 24, 28, 0.14),
+        0 0 0 0.5px rgba(17, 24, 28, 0.1);
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .header { background: rgba(250, 250, 250, 0.98); }
+  .carousel-arrow,
+  .carousel-arrow:hover,
+  .pub-scroll-btn,
+  .pub-scroll-btn:hover,
+  .paper-zoom-close,
+  .paper-zoom-close:hover,
+  .paper-zoom-close:focus-visible { background: rgba(255, 255, 255, 0.96); }
+  .carousel-indicators { background: rgba(18, 18, 18, 0.72); }
+  .hero-btn,
+  .hero-btn:hover { background: #fff; }
+  .hero-btn.secondary,
+  .hero-btn.secondary:hover,
+  .hero-btn.secondary:focus-visible { background: rgba(255, 255, 255, 0.14); }
+  .search-result-item,
+  .search-result-item:hover { background: rgba(40, 40, 40, 0.94); }
+  .header,
+  .carousel-arrow,
+  .carousel-indicators,
+  .hero-btn,
+  .hero-btn.secondary,
+  .hero-paper-kicker span,
+  .hero-paper-member,
+  .pub-scroll-btn,
+  .paper-zoom-close,
+  .search-result-item {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
