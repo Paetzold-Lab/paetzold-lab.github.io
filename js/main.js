@@ -283,9 +283,23 @@ function initializeCarousel() {
   wrap.carouselPaused ??= isReducedMotion();
 
   const stop = () => { clearInterval(timer); timer = null; };
-  const update = () => {
-    idx = (idx + slides.length) % slides.length;
+  let fade;
+  const update = index => {
+    const previous = idx;
+    idx = (index + slides.length) % slides.length;
+    // A loop or scrub can span six slides. Fade the outgoing slide in place
+    // over the destination so intermediate papers never fly past.
+    const jump = Math.abs(idx - previous) > 1;
+    fade?.cancel();
+    wrap.style.transitionProperty = jump ? "translate" : "";
     wrap.style.transform = `translateX(-${idx * 100}%)`;
+    if (jump && !isReducedMotion()) {
+      const transform = `translateX(${(idx - previous) * 100}%)`;
+      fade = slides[previous].animate?.([
+        { transform, zIndex: 3, opacity: 1 },
+        { transform, zIndex: 3, opacity: 0 }
+      ], { duration: 360, easing: "cubic-bezier(.32, 0, .18, 1)" });
+    }
     slides.forEach((slide, i) => {
       slide.classList.toggle("active", i === idx);
       slide.setAttribute("aria-hidden", String(i !== idx));
@@ -307,13 +321,13 @@ function initializeCarousel() {
       pause.textContent = paused ? "Play slideshow" : "Pause slideshow";
       pause.setAttribute("aria-label", paused ? "Play slideshow" : "Pause slideshow");
     }
-    const active = !paused && slides.length > 1 && !document.hidden &&
+    const active = !gesture && !paused && slides.length > 1 && !document.hidden &&
       !carousel.matches(":hover") && !carousel.contains(document.activeElement) &&
       !document.querySelector(".overlay.active, .paper-zoom-modal.is-open, .legal-popup.active");
     wrap.setAttribute("aria-live", active ? "off" : "polite");
-    if (active) timer = setInterval(() => { idx++; update(); }, 8000);
+    if (active) timer = setInterval(() => update(idx + 1), 8000);
   };
-  const goTo = index => { idx = index; update(); sync(); };
+  const goTo = index => { update(index); sync(); };
   dots.forEach((dot, i) => dot.addEventListener("click", () => goTo(i), { signal }));
   prev?.addEventListener("click", () => goTo(idx - 1), { signal });
   next?.addEventListener("click", () => goTo(idx + 1), { signal });
@@ -335,6 +349,9 @@ function initializeCarousel() {
     event.preventDefault();
     goTo(idx + (event.key === "ArrowRight" ? 1 : -1));
   }, { signal });
+  carousel.addEventListener("dragstart", event => {
+    if (gesture) event.preventDefault();
+  }, { signal });
   carousel.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     suppressClick = false;
@@ -344,25 +361,55 @@ function initializeCarousel() {
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
     stop();
   }, { signal });
+  // Give direct feedback during a swipe. Compose translate with the slide
+  // transform so an interrupted swipe can settle without shifting the index.
+  document.addEventListener("pointermove", event => {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    if (event.pointerType === "mouse" && !event.buttons) return cancel();
+    if (isReducedMotion()) return;
+    const dx = event.clientX - gesture.x;
+    if (!gesture.panning && Math.abs(dx) <= Math.max(5, Math.abs(event.clientY - gesture.y))) return;
+    if (!gesture.panning) {
+      gesture.panning = true;
+      wrap.style.transitionProperty = "";
+      wrap.classList.add("is-panning");
+    }
+    const edge = (idx === 0 && dx > 0) || (idx === slides.length - 1 && dx < 0);
+    const limit = edge ? 18 : 150;
+    wrap.style.translate = `${limit * Math.tanh(dx / limit)}px 0`;
+  }, { signal, passive: true });
+  const release = () => {
+    if (gesture?.panning) {
+      wrap.classList.remove("is-panning");
+      wrap.style.translate = "";
+    }
+    gesture = null;
+  };
   document.addEventListener("pointerup", event => {
     if (!gesture || gesture.id !== event.pointerId) return;
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
-    gesture = null;
+    release();
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3) {
       suppressClick = true;
       goTo(idx + (dx < 0 ? 1 : -1));
     } else sync();
   }, { signal });
-  carousel.addEventListener("pointercancel", () => { gesture = null; sync(); }, { signal });
+  const cancel = () => {
+    if (!gesture) return;
+    release();
+    sync();
+  };
+  carousel.addEventListener("pointercancel", cancel, { signal });
+  window.addEventListener?.("blur", cancel, { signal });
   carousel.addEventListener("click", event => {
     if (!suppressClick || !event.detail) return;
     suppressClick = false;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, { capture: true, signal });
-  wrap.carouselCleanup = () => { stop(); controls.abort(); };
-  update();
+  wrap.carouselCleanup = () => { stop(); fade?.cancel(); release(); controls.abort(); };
+  update(0);
   sync();
 }
 

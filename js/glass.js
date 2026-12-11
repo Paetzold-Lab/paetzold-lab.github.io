@@ -154,56 +154,161 @@
   let press = null;
   let cancelClick = null;
 
-  function positionLens(track, item, x) {
-    const bounds = track.getBoundingClientRect();
-    const box = item.getBoundingClientRect();
-    const width = box.width;
-    const center = x ?? box.left + width / 2;
-    const left = clamp(center - bounds.left - width / 2, 0, bounds.width - width);
-    track.style.setProperty("--lens-left", left + "px");
-    track.style.setProperty("--lens-width", width + "px");
-    if (canRefract && !reducedTransparency.matches && track.matches(".top-nav ul") && width > 0) {
-      track.style.setProperty("--label-lens", lensFilter(Math.round(width), 44, 22));
+  // Exact damped-spring step. Retargeting preserves velocity, including when
+  // the pointer reverses mid-flight. Sleep once the last fraction of a pixel settles.
+  function spring(initial, paint) {
+    const value = initial.slice();
+    const velocity = initial.map(() => 0);
+    let target = initial;
+    let frame = 0;
+    let previous = 0;
+    let damping, frequency;
+
+    function step(now) {
+      const dt = clamp((now - previous) / 1000, 0, 0.064);
+      previous = now;
+      const decay = Math.exp(-damping * dt);
+      const c = Math.cos(frequency * dt);
+      const s = Math.sin(frequency * dt);
+      let moving = false;
+      for (let i = 0; i < value.length; i++) {
+        const d = value[i] - target[i];
+        const b = (velocity[i] + damping * d) / frequency;
+        const next = decay * (d * c + b * s);
+        velocity[i] = decay * frequency * (b * c - d * s) - damping * next;
+        value[i] = target[i] + next;
+        if (Math.abs(next) > 0.025 || Math.abs(velocity[i]) > 0.5) moving = true;
+      }
+      frame = 0;
+      if (!moving || reducedMotion.matches) return set(target, true);
+      paint(value, velocity);
+      frame = requestAnimationFrame(step);
     }
+
+    function set(goal, immediate = false, drag = 22, rate = 16) {
+      target = goal;
+      damping = drag;
+      frequency = rate;
+      if (immediate || reducedMotion.matches) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        velocity.fill(0);
+        value.splice(0, value.length, ...target);
+        paint(value, velocity);
+      } else if (!frame) {
+        previous = performance.now();
+        frame = requestAnimationFrame(step);
+      }
+    }
+    return set;
   }
 
-  function initTrack(track) {
-    if (!track) return;
-    const nav = track.closest(".top-nav");
-    const reset = () => {
-      if (press?.track === track) return;
-      const selected = track.querySelector(".active");
-      // A narrow header may need native horizontal scrolling at high text zoom.
-      const fits = selected && (!nav || track.lastElementChild.getBoundingClientRect().right -
-        track.getBoundingClientRect().left <= nav.clientWidth + 1);
-      track.classList.toggle("glass-track", Boolean(fits));
-      if (fits) positionLens(track, selected);
+  const tracks = new WeakMap();
+  const pulls = new WeakMap();
+
+  function initTrack(element) {
+    if (!element) return;
+    const nav = element.closest(".top-nav");
+    const base = nav ? 80 : 44;
+    const track = { element, items: [] };
+    tracks.set(element, track);
+
+    // Both faces use one fixed-size lens. No width layouts or new SVG maps
+    // while crossing labels of different lengths.
+    const aim = spring([0, base], ([center, width], [speed]) => {
+      const stretch = Math.min(0.18, Math.abs(speed) / 9000);
+      const w = Math.min(track.width, width * (1 + stretch));
+      const left = clamp(center - w / 2, 0, track.width - w);
+      element.style.setProperty("--lens-transform",
+        `translate3d(${left}px, 0, 0) scale(${w / base}, ${1 - stretch * 0.35})`);
+    });
+    if (nav && canRefract && !reducedTransparency.matches) {
+      element.style.setProperty("--label-lens", lensFilter(base, 44, 22));
+    }
+
+    function select(item, immediate = false) {
+      if (item) aim([item.center, item.width], immediate);
+    }
+    track.reset = (immediate = false) => {
+      if (press?.track !== track) select(track.items.find(item => item.node.matches(".active")), immediate);
     };
-    new ResizeObserver(reset).observe(track);
+    function measure() {
+      const bounds = element.getBoundingClientRect();
+      track.width = bounds.width;
+      track.items = [...element.querySelectorAll(ITEM)].map(node => {
+        const box = node.getBoundingClientRect();
+        return { node, center: box.left + box.width / 2 - bounds.left, width: box.width };
+      });
+      // Keep native horizontal scrolling at high text zoom.
+      const last = track.items.at(-1);
+      const fits = last && (!nav || last.center + last.width / 2 <= nav.clientWidth + 1);
+      element.classList.toggle("glass-track", Boolean(fits));
+      track.reset(true);
+    }
+
+    track.select = node => select(track.items.find(item => item.node === node));
+    track.grab = (control, x) => {
+      const item = track.items.find(item => item.node === control);
+      track.left = element.getBoundingClientRect().left;
+      track.grip = item.center - (x - track.left);
+      select(item);
+    };
+    track.drag = (x, dx) => {
+      // Ease out an off-centre grip. A direct drag has no animation delay.
+      const local = x - track.left;
+      const items = track.items;
+      const center = clamp(local + track.grip * Math.exp(-Math.abs(dx) / 30),
+        items[0].center, items.at(-1).center);
+      let index = 0;
+      while (index < items.length - 1 && items[index + 1].center <= center) index++;
+      const a = items[index], b = items[index + 1] || a;
+      const t = a === b ? 0 : clamp((center - a.center) / (b.center - a.center), 0, 1);
+      const choice = t < 0.5 ? a : b;
+      const blend = t * t * (3 - 2 * t);
+      const width = a.width + (b.width - a.width) * blend + 24 * t * (1 - t);
+      if (reducedMotion.matches) select(choice, true);
+      else aim([center, width], true);
+      return choice.node;
+    };
+
+    new ResizeObserver(measure).observe(element);
     if (nav) {
       const preview = event => {
-        const link = event.target.closest("a");
-        if (link && !press && track.classList.contains("glass-track")) positionLens(track, link);
+        if (!press && element.classList.contains("glass-track")) {
+          track.select(event.target);
+        }
       };
-      track.addEventListener("pointerover", event => {
+      element.addEventListener("pointerover", event => {
         if (event.pointerType === "mouse") preview(event);
       });
-      track.addEventListener("pointerleave", reset);
-      track.addEventListener("focusin", preview);
-      track.addEventListener("focusout", reset);
-      window.addEventListener("pageshow", reset);
+      element.addEventListener("pointerleave", () => track.reset());
+      element.addEventListener("focusin", preview);
+      element.addEventListener("focusout", () => track.reset());
+      window.addEventListener("pageshow", measure);
     } else {
-      // Indicators arrive asynchronously and aria-current changes on autoplay,
-      // swipes, keyboard selection, and clicks.
-      new MutationObserver(reset).observe(track, {
-        childList: true, subtree: true, attributeFilter: ["aria-current"]
-      });
+      // Remeasure only when slides arrive. Autoplay, swipes and keyboard
+      // selection move the existing lens without reading layout.
+      new MutationObserver(records => {
+        if (records.some(record => record.type === "childList")) measure();
+        else track.reset();
+      }).observe(element, { childList: true, subtree: true, attributeFilter: ["aria-current"] });
     }
-    reset();
+    measure();
   }
 
-  function light(element, event) {
-    const box = element.getBoundingClientRect();
+  function pullFor(control) {
+    if (!pulls.has(control)) {
+      pulls.set(control, spring([0, 0, 0], ([x, y, pressure]) => {
+        const rest = !x && !y && !pressure;
+        const size = 1 - pressure / 100;
+        control.style.translate = rest ? "" : `${x}px ${y}px`;
+        control.style.scale = rest ? "" : `${size + Math.abs(x) / 105} ${size + Math.abs(y) / 105}`;
+      }));
+    }
+    return pulls.get(control);
+  }
+
+  function light(element, event, box = element.getBoundingClientRect()) {
     const x = clamp((event.clientX - box.left) / box.width, 0, 1);
     const y = clamp((event.clientY - box.top) / box.height, 0, 1);
     element.style.setProperty("--light-x", x * 100 + "%");
@@ -213,38 +318,27 @@
   function move(event) {
     if (!press) {
       if (event.pointerType !== "mouse" || reducedMotion.matches) return;
-      const hover = event.target.closest(BUTTON + ", a.search-result-item");
+      const hover = event.target.closest?.(BUTTON + ", a.search-result-item");
       if (hover) light(hover, event);
       return;
     }
     if (event.pointerId !== press.id) return;
+    // A mouse released outside the browser may re-enter without a pointerup.
+    if (event.type === "pointermove" && event.pointerType === "mouse" && !event.buttons) {
+      finish(event);
+      return;
+    }
     const { track, control, x, y } = press;
     const dx = event.clientX - x;
     const dy = event.clientY - y;
     const distance = Math.hypot(dx, dy);
     if (distance > 9) press.dragged = true;
     if (track) {
-      if (!press.dragged) return;
-      // Compare with the fixed button boxes even while the lens is between them.
-      let closest = Infinity;
-      for (const item of track.querySelectorAll(ITEM)) {
-        const box = item.getBoundingClientRect();
-        const gap = Math.max(box.left - event.clientX, event.clientX - box.right, 0);
-        if (gap < closest) {
-          closest = gap;
-          press.choice = item;
-        }
-        if (!gap) break;
-      }
-      if (press.choice) positionLens(track, press.choice, reducedMotion.matches ? undefined : event.clientX);
+      if (dx || press.dragged) press.choice = track.drag(event.clientX, dx);
     } else if (!reducedMotion.matches) {
-      light(control, event);
-      // Rubber-band resistance limits travel even if dragged off the page.
-      const gain = 15 / (distance + 38);
-      control.style.setProperty("--pull-x", dx * gain + "px");
-      control.style.setProperty("--pull-y", dy * gain + "px");
-      control.style.setProperty("--stretch-x", 0.965 + Math.abs(dx) * gain / 95);
-      control.style.setProperty("--stretch-y", 0.965 + Math.abs(dy) * gain / 95);
+      light(control, event, press.box);
+      const gain = 17 / (distance + 36);
+      pullFor(control)([dx * gain, dy * gain, 3.5], false, 72, 28);
     }
   }
 
@@ -253,24 +347,29 @@
     if (event.type === "pointerup") move(event);
     const { control, track, choice, dragged, id } = press;
     press = null;
-    (track || control).classList.remove("glass-held");
-    if (event.type === "blur" && control.hasPointerCapture(id)) control.releasePointerCapture(id);
-    if (track) {
-      const active = track.querySelector(".active");
-      if (active) positionLens(track, active);
+    (track?.element || control).classList.remove("glass-held");
+    if (event.type !== "pointerup" && control.hasPointerCapture(id)) control.releasePointerCapture(id);
+    if (!track) pulls.get(control)?.([0, 0, 0], false, 16, 22);
+    // Keep the destination lit while a normal link click loads the next page.
+    if (track && !dragged && event.type === "pointerup") {
+      track.select(control);
+      return;
     }
-    if (!dragged || event.type !== "pointerup") return;
-    // Capture targets the original control on release. Discard that click,
-    // then commit a scrub only if released on the track.
-    cancelClick = control;
-    if (track && choice) {
-      const rect = track.getBoundingClientRect();
-      if (event.clientX >= rect.left && event.clientX <= rect.right &&
-          event.clientY >= rect.top - 10 && event.clientY <= rect.bottom + 10) {
-        choice.focus({ preventScroll: true });
-        choice.click();
+    if (dragged && event.type === "pointerup") {
+      // Suppress the captured native click. Only a release on the track selects.
+      cancelClick = control;
+      if (track && choice) {
+        const rect = track.element.getBoundingClientRect();
+        if (event.clientX >= rect.left && event.clientX <= rect.right &&
+            event.clientY >= rect.top - 10 && event.clientY <= rect.bottom + 10) {
+          track.select(choice);
+          choice.focus({ preventScroll: true });
+          choice.click();
+          return;
+        }
       }
     }
+    track?.reset();
   }
 
   function initInteractions() {
@@ -280,15 +379,18 @@
       if (!event.isTrusted || !event.isPrimary || event.button !== 0 || press) return;
       cancelClick = null;
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      const control = event.target.closest(BUTTON + ", " + ITEM);
+      const control = event.target.closest?.(BUTTON + ", " + ITEM);
       if (!control || control.matches(":disabled")) return;
-      const track = control.closest(".glass-track");
+      const track = tracks.get(control.closest(".glass-track"));
       if (!track && control.matches(ITEM)) return;
       press = { control, track, id: event.pointerId, x: event.clientX, y: event.clientY };
       control.setPointerCapture(event.pointerId);
-      (track || control).classList.add("glass-held");
-      if (track) positionLens(track, control);
-      else move(event);
+      if (track) track.grab(control, event.clientX);
+      else {
+        press.box = control.getBoundingClientRect();
+        move(event);
+      }
+      (track?.element || control).classList.add("glass-held");
     });
     document.addEventListener("dragstart", event => {
       if (press?.control.contains(event.target)) event.preventDefault();

@@ -239,13 +239,30 @@ const server = http.createServer(async (req, res) => {
     };
     await drag(await center(dots.first()), await center(dots.nth(4)));
     await page.mouse.up();
+    // A long jump must not sweep through the three intervening papers.
+    assert.ok(await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      return [...document.querySelectorAll(".carousel-slide")].slice(1, 4).every(slide => {
+        const box = slide.getBoundingClientRect();
+        return box.right <= 1 || box.left >= innerWidth - 1;
+      });
+    }), 'no intermediate slides during a scrub');
     await checkSlide(4);
     await page.locator('#carousel-next').click();
     await checkSlide(5);
     await page.keyboard.press('ArrowLeft');
     await checkSlide(4);
 
-    await drag(await center(page.locator('#nav-home')), await center(page.locator('#nav-team')));
+    const destination = await center(page.locator('#nav-team'));
+    await drag(await center(page.locator('#nav-home')), destination);
+    const lensCenter = await page.locator('.top-nav ul').evaluate(track => {
+      const lens = getComputedStyle(track, '::before');
+      const matrix = new DOMMatrixReadOnly(lens.transform);
+      const origin = parseFloat(lens.transformOrigin);
+      return track.getBoundingClientRect().left + origin + matrix.m41 +
+        (parseFloat(lens.width) / 2 - origin) * matrix.a;
+    });
+    assert.ok(Math.abs(lensCenter - destination.x) < 2, 'glass follows the pointer before release');
     await page.mouse.up();
     await page.waitForURL(`${origin}/team.html`, { timeout: 5000 });
     await page.waitForSelector('#nav-team[aria-current="page"]');

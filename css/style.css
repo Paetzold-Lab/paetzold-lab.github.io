@@ -463,8 +463,11 @@ a.search-result-item:hover {
 .carousel-wrapper {
   display: flex;
   height: 100%;
-  transition: transform 0.6s ease;
+  transition: transform 520ms cubic-bezier(.25, .75, .2, 1),
+              translate 520ms cubic-bezier(.25, .75, .2, 1);
 }
+
+.carousel-wrapper.is-panning { transition-duration: 520ms, 0s; }
 
 .carousel-slide {
   min-width: 100%;
@@ -2834,12 +2837,6 @@ button:disabled { cursor: default; opacity: 0.45; }
          search button stay where they were. */
       margin: -2px 0;
       padding: 2px;
-      border-radius: 999px;
-      background: rgba(17, 24, 28, 0.045);
-      box-shadow:
-        inset 0 0 0 1px rgba(17, 24, 28, 0.07),
-        inset 0 1px 2px rgba(17, 24, 28, 0.06),
-        0 1px 0 rgba(255, 255, 255, 0.8);
     }
 
     .top-nav ul li a {
@@ -2857,7 +2854,16 @@ button:disabled { cursor: default; opacity: 0.45; }
   -webkit-user-select: none;
 }
 
-.top-nav .glass-track {
+/* Keep the resting pill visible before the shared header finishes loading. */
+.top-nav ul:not(.glass-track) a[aria-current="page"] {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 1px white, 0 2px 5px rgba(17, 24, 28, 0.13);
+}
+
+.top-nav ul a[aria-current="page"]::after { display: none; }
+
+.top-nav ul {
   position: relative;
   isolation: isolate;
   border-radius: 999px;
@@ -2882,22 +2888,24 @@ button:disabled { cursor: default; opacity: 0.45; }
   outline-offset: -3px;
 }
 
+/* Keep both faces on fixed geometry. Their transform follows one spring. */
 .glass-track::before,
 .top-nav .glass-track::after {
   content: "";
   position: absolute;
-  top: 50%;
+  top: calc(50% - 22px);
   left: 0;
-  width: var(--lens-width);
-  height: 42px;
-  transform: translate(var(--lens-left), -50%);
+  width: 80px;
+  height: 44px;
+  transform-origin: left center;
+  transform: var(--lens-transform);
   border-radius: 999px;
   pointer-events: none;
-  transition: transform 400ms cubic-bezier(.22, 1.25, .36, 1),
-              width 300ms ease, height 300ms ease, background-color 220ms, box-shadow 250ms;
+  transition: scale 220ms cubic-bezier(.22, 1, .36, 1), background-color 180ms, opacity 180ms;
 }
 
 .top-nav .glass-track::before {
+  scale: 1 0.95;
   background-color: rgba(255, 255, 255, 0.9);
   box-shadow:
     inset 0 1px 1px white,
@@ -2906,40 +2914,35 @@ button:disabled { cursor: default; opacity: 0.45; }
     0 0 0 0.5px rgba(17, 24, 28, 0.12);
 }
 
+.top-nav .glass-track::after {
+  opacity: 0;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.75), transparent 34%, transparent 70%, rgba(255, 255, 255, 0.5));
+  backdrop-filter: var(--label-lens, none);
+  box-shadow: inset 0 1px 2px white, inset 0 -3px 6px rgba(17, 24, 28, 0.09),
+              0 4px 10px rgba(17, 24, 28, 0.12);
+}
+
+.top-nav .glass-track.glass-held::after { opacity: 1; }
+
+.top-nav .glass-track.glass-held::before {
+  scale: 1 1;
+  background-color: rgba(255, 255, 255, 0.52);
+}
+
 /* Keep the white active bar and all seven original hit areas. */
 .carousel-indicators.glass-track::before {
-  height: 28px;
+  width: 44px;
+  scale: 1 0.64;
   background: rgba(255, 255, 255, 0.12);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.65),
+    inset 0 1px 1px rgba(255, 255, 255, 0.75),
     inset 0 -5px 8px -5px rgba(255, 255, 255, 0.4),
     0 2px 6px rgba(0, 0, 0, 0.15);
 }
 
-.glass-track.glass-held::before,
-.top-nav .glass-track.glass-held::after {
-  transition: transform 55ms ease-out, width 100ms, height 140ms ease-out,
-              background-color 140ms, box-shadow 140ms;
-}
-
-.top-nav .glass-track.glass-held::before {
-  height: 44px;
-  background-color: rgba(255, 255, 255, 0.52);
-  box-shadow: inset 0 1px 2px white, inset 0 -3px 6px rgba(17, 24, 28, 0.12),
-              0 4px 10px rgba(17, 24, 28, 0.2), 0 0 0 1px rgba(17, 24, 28, 0.1);
-}
-
 .carousel-indicators.glass-held::before {
-  height: 40px;
+  scale: 1 0.92;
   background-color: rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 2px #fff, inset 0 -2px 5px rgba(255, 255, 255, 0.45),
-              0 3px 8px rgba(0, 0, 0, 0.28);
-}
-
-.top-nav .glass-track.glass-held::after {
-  height: 44px;
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.75), transparent 34%, transparent 70%, rgba(255, 255, 255, 0.5));
-  backdrop-filter: var(--label-lens, none);
 }
 
 /* Individual translate/scale leave the positioned arrows' transforms intact. */
@@ -2953,15 +2956,10 @@ button:disabled { cursor: default; opacity: 0.45; }
 
 @media (prefers-reduced-motion: no-preference) {
   :is(.carousel-arrow, .hero-btn, .pub-scroll-btn, .paper-zoom-close, .nav-right .search-btn, .overlay-close) {
-    transition: translate 490ms cubic-bezier(.2, 1.65, .36, 1),
-                scale 440ms cubic-bezier(.2, 1.65, .36, 1),
-                transform 180ms, background-color 200ms, box-shadow 200ms, opacity 200ms;
+    transition: transform 180ms, background-color 200ms, box-shadow 200ms, opacity 200ms;
   }
 
-  :is(.carousel-arrow, .hero-btn, .pub-scroll-btn, .paper-zoom-close, .search-btn, .overlay-close).glass-held {
-    translate: var(--pull-x) var(--pull-y);
-    scale: var(--stretch-x) var(--stretch-y);
-    transition-duration: 60ms;
+  :is(a, button).glass-held {
     cursor: grabbing;
   }
 
