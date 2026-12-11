@@ -62,7 +62,8 @@ test('valid contact fields pass validation', () => assert.equal(context().valida
 for (const [label, patch, field] of [
   ['empty name', { name: '' }, 'name'], ['invalid email', { email: 'a@b' }, 'email'],
   ['short message', { message: 'Hi' }, 'message'], ['long message', { message: 'x'.repeat(4001) }, 'message'],
-  ['link spam', { message: 'https://x '.repeat(5) }, 'message']
+  ['link spam', { message: 'https://x '.repeat(5) }, 'message'],
+  ['mixed-case link spam', { message: 'HtTpS://x '.repeat(5) }, 'message']
 ]) test(`contact validation rejects ${label}`, () => assert.equal(context().validateContactData({ ...validContact, ...patch }).field, field));
 test('contact success requires a readable positive server acknowledgement', async () => {
   let request;
@@ -119,6 +120,21 @@ test('publication rendering escapes scraped citations and titles', () => {
   const ctx = context();
   const html = ctx.renderPublication({ title: '<script>bad()</script>', citations: '<img src=x>', authors: 'A Person', links: {} });
   assert.ok(!html.includes('<script>')); assert.ok(!html.includes('<img src=x>')); assert.ok(html.includes('&lt;img'));
+});
+
+test('publication link labels follow the destination and duplicate DOIs appear once', async () => {
+  const publications = [
+    { url: 'https://arxiv.org/abs/1234', scholar_link: '/citations?id=1' },
+    { scholar_link: '/citations?id=2' },
+    { url: 'https://dx.doi.org/10.1234/test', doi: '10.1234/test' }
+  ];
+  const ctx = context({ fetch: async () => json({ publications }) });
+  const [paper, scholar, doi] = (await ctx.fetchPublications()).map(p => ctx.renderPublication(p));
+  assert.match(paper, /href="https:\/\/arxiv\.org\/abs\/1234"[^>]*>Paper</);
+  assert.doesNotMatch(paper, /Scholar/);
+  assert.match(scholar, /href="https:\/\/scholar\.google\.com\/citations\?id=2"[^>]*>Scholar</);
+  assert.equal(doi.match(/<a /g).length, 1);
+  assert.match(doi, />DOI</);
 });
 
 function carouselContext() {

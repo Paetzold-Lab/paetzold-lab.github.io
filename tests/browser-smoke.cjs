@@ -59,6 +59,12 @@ const server = http.createServer(async (req, res) => {
     await page.locator('.search-input').fill('Chenjun');
     await page.waitForSelector('.search-results a');
     assert.ok((await page.locator('.search-results').textContent()).includes('Chenjun Li'));
+    const backdropCoversResults = await page.locator('#search-overlay').evaluate(overlay => {
+      overlay.scrollTop = overlay.scrollHeight;
+      const rect = overlay.querySelector('.blur-bg').getBoundingClientRect();
+      return overlay.scrollTop > 0 && rect.top === 0 && rect.bottom >= innerHeight;
+    });
+    assert.ok(backdropCoversResults, 'search backdrop must cover the screen after scrolling');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#search-overlay').getAttribute('aria-hidden'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'search-btn');
@@ -154,6 +160,18 @@ const server = http.createServer(async (req, res) => {
     assert.ok(errors.every(message => message.includes('ERR_INTERNET_DISCONNECTED')), errors.join('\n'));
     errors.splice(0);
     console.log('PASS: transport failure preserves the message and allows a retry');
+
+    const editedMessage = 'An unsent edit made while awaiting confirmation.';
+    await page.route('https://script.google.com/**', async route => {
+      assert.equal(JSON.parse(route.request().postData()).message, retryMessage);
+      await page.locator('#message').fill(editedMessage);
+      return route.fulfill({ headers: { 'Access-Control-Allow-Origin': origin }, json: { ok: true } });
+    });
+    await page.locator('.submit-btn').click();
+    await page.waitForFunction(() => document.querySelector('.form-status').textContent.includes('edits have not been sent'));
+    assert.equal(await page.locator('#message').inputValue(), editedMessage);
+    assert.equal(await page.locator('.submit-btn .btn-hover').count(), 1);
+    console.log('PASS: successful retry preserves edits made during submission and restores the send button');
 
     assert.deepEqual(errors, [], 'unexpected browser errors');
     await context.close();

@@ -379,7 +379,7 @@ function validateContactData(data) {
     return { field: "email", message: "Please enter a valid email address." };
   }
   if (data.message.length < 10) return { field: "message", message: "Please write at least 10 characters." };
-  if ((data.message.match(/https?:\/\//g) || []).length > 4) {
+  if ((data.message.match(/https?:\/\//gi) || []).length > 4) {
     return { field: "message", message: "Please include no more than four links." };
   }
   return null;
@@ -403,7 +403,7 @@ function initializeContactForm() {
   form.dataset.initialized = "true";
   const button = form.querySelector(".submit-btn");
   if (!button) return;
-  const originalText = button.textContent.trim();
+  const buttonContents = [...button.childNodes];
   const status = document.createElement("p");
   status.className = "form-status";
   status.setAttribute("role", "status");
@@ -449,14 +449,19 @@ function initializeContactForm() {
     status.textContent = "Sending your message…";
     try {
       await sendContactMessage(data);
-      status.textContent = "Thank you. Your message has been received.";
-      form.reset();
+      const current = new FormData(form);
+      if (Object.keys(CONTACT_FIELD_LIMITS).some(key => current.get(key) !== values.get(key))) {
+        status.textContent = "Your original message was received. Your latest edits have not been sent.";
+      } else {
+        status.textContent = "Thank you. Your message has been received.";
+        form.reset();
+      }
     } catch {
       status.textContent = "We could not confirm delivery. Your message is still here. Please try again.";
     } finally {
       pending = false;
       button.disabled = false;
-      button.textContent = originalText;
+      button.replaceChildren(...buttonContents);
       form.removeAttribute("aria-busy");
     }
   });

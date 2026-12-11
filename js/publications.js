@@ -60,7 +60,7 @@ async function fetchPublications() {
     thumbnail: publicationImage(p),
     links: {
       pdf: safeURL(p.pdf_link),
-      scholar: safeURL(p.url) || safeURL(scholarURL(p.scholar_link)),
+      source: safeURL(p.url) || safeURL(scholarURL(p.scholar_link)),
       doi: safeURL(doiURL(p.doi)),
       demo: safeURL(p.demo_url)
     }
@@ -417,7 +417,11 @@ function renderPublication(p, index = 0) {
   const fullVenue = escapeHTML(p.venue || formatVenue(p.venue));
   const thumbnail = escapeHTML(versionedImage(publicationImage(p)));
   const imageLoading = index === 0 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
-  const doi = p.links.doi && p.links.doi !== p.links.scholar ? p.links.doi : "";
+  const { source, doi } = p.links;
+  const isScholar = /^https?:\/\/scholar\.google\.com\//i.test(source);
+  const isDOI = /^https?:\/\/(?:dx\.)?doi\.org\//i.test(source);
+  const sourceLabel = isScholar ? "Scholar" : isDOI ? "DOI" : "Paper";
+  const duplicateDOI = isDOI && doiURL(source) === doi;
   const citationLabel = p.citations ? `${p.citations} citation${+p.citations === 1 ? "" : "s"}` : "";
   return `
     <article class="pub-item" data-categories="${escapeHTML(p.categories?.join(" ") || "other")}">
@@ -441,8 +445,8 @@ function renderPublication(p, index = 0) {
         <div class="pub-links">
           ${p.links.demo ? `<a href="${escapeHTML(p.links.demo)}" class="btn-link demo" target="_blank" rel="noopener" aria-label="Open live demo for ${title}">Demo</a>` : ""}
           ${p.links.pdf ? `<a href="${escapeHTML(p.links.pdf)}" class="btn-link pdf" target="_blank" rel="noopener" aria-label="Open PDF for ${title}">PDF</a>` : ""}
-          ${doi ? `<a href="${escapeHTML(doi)}" class="btn-link doi" target="_blank" rel="noopener" aria-label="Open DOI for ${title}">DOI</a>` : ""}
-          ${p.links.scholar ? `<a href="${escapeHTML(p.links.scholar)}" class="btn-link link" target="_blank" rel="noopener" aria-label="Open Scholar record for ${title}">Scholar</a>` : ""}
+          ${doi && !duplicateDOI ? `<a href="${escapeHTML(doi)}" class="btn-link doi" target="_blank" rel="noopener" aria-label="Open DOI for ${title}">DOI</a>` : ""}
+          ${source ? `<a href="${escapeHTML(source)}" class="btn-link link" target="_blank" rel="noopener" aria-label="${sourceLabel} link for ${title}">${sourceLabel}</a>` : ""}
         </div>
       </div>
     </article>`;
