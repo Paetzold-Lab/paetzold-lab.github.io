@@ -158,13 +158,10 @@ function initializeSearch() {
 
     results.innerHTML = matches
       .map(p => {
-        let snippet = p.content;
         const i = p.searchContent.indexOf(q);
-        if (i > -1) {
-          const s = Math.max(0, i - 56);
-          const e = Math.min(snippet.length, i + rawQuery.length + 72);
-          snippet = (s ? "..." : "") + snippet.slice(s, e) + (e < p.content.length ? "..." : "");
-        }
+        const start = Math.max(0, i - 56);
+        const end = i < 0 ? 128 : i + rawQuery.length + 72;
+        const snippet = (start ? "..." : "") + p.content.slice(start, end) + (end < p.content.length ? "..." : "");
 
         return `
           <a class="search-result-item" href="${escapeHTML(p.url)}" data-url="${escapeHTML(p.url)}">
@@ -339,8 +336,11 @@ function initializeCarousel() {
     goTo(idx + (event.key === "ArrowRight" ? 1 : -1));
   }, { signal });
   carousel.addEventListener("pointerdown", event => {
-    if (event.button !== 0 || (event.pointerType === "mouse" && event.target.closest("a, button"))) return;
+    if (!event.isPrimary || event.button !== 0) return;
     suppressClick = false;
+    // A pull on a glass control is separate from a swipe on the slide.
+    if (event.target.closest(".carousel-indicators, .carousel-arrow, .hero-btn") ||
+        (event.pointerType === "mouse" && event.target.closest("a, button"))) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
     stop();
   }, { signal });
@@ -356,7 +356,7 @@ function initializeCarousel() {
   }, { signal });
   carousel.addEventListener("pointercancel", () => { gesture = null; sync(); }, { signal });
   carousel.addEventListener("click", event => {
-    if (!suppressClick) return;
+    if (!suppressClick || !event.detail) return;
     suppressClick = false;
     event.preventDefault();
     event.stopImmediatePropagation();

@@ -65,6 +65,12 @@ const server = http.createServer(async (req, res) => {
       return overlay.scrollTop > 0 && rect.top === 0 && rect.bottom >= innerHeight;
     });
     assert.ok(backdropCoversResults, 'search backdrop must cover the screen after scrolling');
+    await page.locator('.search-input').fill('Join Us');
+    const result = page.locator('.search-results a').first();
+    await page.waitForFunction(() => document.querySelector('.search-results a')?.href.endsWith('/join_us.html'));
+    assert.ok((await result.locator('p').innerText()).length <= 140, 'title-only matches should show a short excerpt');
+    await result.hover();
+    assert.equal(await result.evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#search-overlay').getAttribute('aria-hidden'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'search-btn');
@@ -97,7 +103,22 @@ const server = http.createServer(async (req, res) => {
     console.log('PASS: search, profile indexing, legal notice, paper preview, and focus restoration');
     console.log('PASS: existing publication image fallbacks remain functional');
 
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${origin}/research.html?member=Chenjun%20Li`);
+    await page.waitForSelector('.pub-item');
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Allow responsive layout to settle, including previously offscreen cards.
+    const checkMobileResults = () => page.waitForFunction(() => {
+      const active = document.querySelector('.pub-member-filters .active');
+      if (!active || !document.querySelector('.pub-item')) return false;
+      const item = active.getBoundingClientRect();
+      const row = active.parentElement.getBoundingClientRect();
+      return document.documentElement.scrollWidth <= innerWidth + 1 &&
+        item.left >= row.left - 1 && item.right <= row.right + 1;
+    }, null, { timeout: 3000 });
+    await checkMobileResults();
+    await page.reload();
+    await checkMobileResults();
     await page.waitForSelector('.pub-item');
     assert.equal(await page.locator('.pub-member-filters .active').textContent(), 'Chenjun Li');
     await page.locator('.pub-search input').fill('   MELD   ');
@@ -106,7 +127,10 @@ const server = http.createServer(async (req, res) => {
     await page.locator('.pub-search input').fill('');
     await page.waitForFunction(() => document.querySelectorAll('.pub-item').length === 5);
     await page.locator('.pagination-btn.next').click();
-    assert.equal(await page.locator('.page-numbers [aria-current="page"]').textContent(), '2');
+    const activePage = page.locator('.page-numbers [aria-current="page"]');
+    assert.equal(await activePage.textContent(), '2');
+    await activePage.hover();
+    assert.equal(await activePage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 17, 17)');
     await page.locator('#sort-select').selectOption('citations');
     assert.equal(await page.locator('.page-numbers [aria-current="page"]').textContent(), '1');
     console.log('PASS: publication URL parameters, whitespace search, filtering, pagination, and sorting');
@@ -172,6 +196,60 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.locator('#message').inputValue(), editedMessage);
     assert.equal(await page.locator('.submit-btn .btn-hover').count(), 1);
     console.log('PASS: successful retry preserves edits made during submission and restores the send button');
+
+    // Use real pointer input and CSS transitions here, before mocking the autoplay clock.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`${origin}/index.html`);
+    await page.waitForSelector('#nav-home[aria-current="page"]');
+    await page.waitForSelector('.pub-card');
+    const center = async locator => {
+      const { x, y, width, height } = await locator.boundingBox();
+      return { x: x + width / 2, y: y + height / 2 };
+    };
+    const drag = async (from, to) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 12 });
+    };
+
+    // Release over the original link, where an unsuppressed click would navigate.
+    const link = page.locator('.lab-intro-slide .hero-btn.secondary');
+    const start = await center(link);
+    await drag(start, { x: start.x + 40, y: start.y });
+    const waitForPull = pulled => page.waitForFunction(({ x, pulled }) => {
+      const rect = document.querySelector('.lab-intro-slide .hero-btn.secondary').getBoundingClientRect();
+      const dx = rect.left + rect.width / 2 - x;
+      return pulled ? dx > 2 && dx < 40 : Math.abs(dx) < 1;
+    }, { x: start.x, pulled }, { timeout: 2500 });
+    await waitForPull(true);
+    await page.mouse.up();
+    await waitForPull(false);
+    assert.equal(page.url(), `${origin}/index.html`);
+
+    const dots = page.locator('#carousel-indicators .dot');
+    const checkSlide = async index => {
+      await page.waitForFunction(i => {
+        const slide = document.querySelectorAll('.carousel-slide')[i];
+        const banner = document.querySelector('.hero-carousel');
+        return slide.classList.contains('active') &&
+          Math.abs(slide.getBoundingClientRect().left - banner.getBoundingClientRect().left) < 1;
+      }, index, { timeout: 2500 });
+      assert.equal(await dots.nth(index).getAttribute('aria-current'), 'true');
+    };
+    await drag(await center(dots.first()), await center(dots.nth(4)));
+    await page.mouse.up();
+    await checkSlide(4);
+    await page.locator('#carousel-next').click();
+    await checkSlide(5);
+    await page.keyboard.press('ArrowLeft');
+    await checkSlide(4);
+
+    await drag(await center(page.locator('#nav-home')), await center(page.locator('#nav-team')));
+    await page.mouse.up();
+    await page.waitForURL(`${origin}/team.html`, { timeout: 5000 });
+    await page.waitForSelector('#nav-team[aria-current="page"]');
+    console.log('PASS: elastic link pull and release, carousel scrubbing, mouse and keyboard steps, navigation drag');
 
     assert.deepEqual(errors, [], 'unexpected browser errors');
     await context.close();

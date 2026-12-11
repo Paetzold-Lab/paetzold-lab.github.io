@@ -118,7 +118,7 @@
   border: 1px solid var(--color-border);
   background: #fff;
   cursor: pointer;
-  transition: all 0.3s;
+  transition: background-color 0.3s, border-color 0.3s, color 0.3s;
   font-size: 0.86rem;
   letter-spacing: 0;
   border-radius: var(--border-radius-md);
@@ -224,6 +224,8 @@
 
 .pub-grid {
   display: grid;
+  /* Offscreen cards can retain their old intrinsic width after rotation. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin-top: 2.4rem;
 }
@@ -568,7 +570,7 @@
   font: inherit;
 }
 
-.page-numbers button:hover:not(.ellipsis) {
+.page-numbers button:hover:not(.active) {
   background: #f2f2f2;
 }
 
@@ -809,9 +811,8 @@
   .section-header h2 { font-size: 2rem; }
 }
 
-/* A pinned filter panel taller than a short (landscape phone) viewport hides
-   the whole publication list, so it scrolls with the page there. */
-@media (max-height: 600px) {
+/* Leave room to read the papers when the filters wrap onto extra rows. */
+@media (max-height: 740px), (max-width: 1100px) and (max-height: 880px) {
   .pub-controls { position: static; }
 }
 

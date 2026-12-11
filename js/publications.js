@@ -131,6 +131,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const sortDir = document.getElementById("sort-direction");
 
   await loadAndRenderPublications();
+  window.addEventListener("resize", revealActiveFilters, { passive: true });
   container?.addEventListener("click", event => {
     if (event.target.closest(".retry-publications")) loadAndRenderPublications();
     if (event.target.closest("[data-reset-filters]")) clearPublicationFilters();
@@ -245,6 +246,19 @@ function attachMemberFilterListeners() {
   );
 }
 
+function revealActiveFilters() {
+  // Deep links and Clear filters can select a button offscreen on phones.
+  document.querySelectorAll(".pub-filters .active, .pub-member-filters .active").forEach(button => {
+    const row = button.parentElement;
+    if (row.scrollWidth <= row.clientWidth) return;
+    const bounds = row.getBoundingClientRect();
+    const item = button.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+      row.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
+    }
+  });
+}
+
 function applyFiltersAndRender() {
   if (!publicationsLoaded) return;
   document.querySelectorAll(".pub-filters button").forEach(button => {
@@ -257,6 +271,7 @@ function applyFiltersAndRender() {
     button.classList.toggle("active", selected);
     button.setAttribute("aria-pressed", String(selected));
   });
+  revealActiveFilters();
   const clear = document.getElementById("clear-pub-filters");
   if (clear) clear.disabled = activeFilter === "all" && !activeMember && !searchQuery;
   const filtered = getFilteredPublications();
