@@ -2,7 +2,7 @@
    Loaded first (classic script, defer) so components.js, main.js,
    featured-publications.js and the publications module can all reuse them. */
 
-const SITE_VERSION = "20261211e";
+const SITE_VERSION = "20261212a";
 
 const SITE_SCRIPT_URL = document.currentScript?.src
   ? new URL(document.currentScript.src, document.baseURI)
@@ -32,6 +32,32 @@ window.PaetzoldSite = {
   assetPath: siteAssetPath,
   componentVersion: SITE_VERSION
 };
+
+// Pointer velocity in CSS pixels per second. Weight samples by elapsed time,
+// forget a previous direction on reversal and let a held finger come to rest.
+function pointerVelocity(event) {
+  let x = event.clientX, y = event.clientY, time = event.timeStamp;
+  let vx = 0, vy = 0;
+  return {
+    move(event) {
+      const dt = Math.max(1, event.timeStamp - time);
+      const retain = Math.exp(-dt / 24);
+      const blend = (v, delta) => {
+        const previous = v * delta < 0 ? 0 : v;
+        return previous * retain + (1 - retain) * delta * 1000 / dt;
+      };
+      vx = blend(vx, event.clientX - x);
+      vy = blend(vy, event.clientY - y);
+      x = event.clientX;
+      y = event.clientY;
+      time = event.timeStamp;
+    },
+    release(event) {
+      const decay = Math.exp(-Math.max(0, event.timeStamp - time - 12) / 36);
+      return [vx * decay, vy * decay];
+    }
+  };
+}
 
 /* --- text --- */
 

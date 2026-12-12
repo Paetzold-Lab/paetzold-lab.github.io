@@ -121,10 +121,11 @@
       };
 
       box.addEventListener("pointermove", event => {
-        if (!enabled || event.pointerType !== "mouse") return;
+        if (!enabled || event.buttons || event.pointerType !== "mouse") return;
         pending = event;
         wake();
       }, { passive: true });
+      box.addEventListener("pointerdown", release);
       box.addEventListener("pointerleave", release);
       box.addEventListener("pointercancel", release);
       listeners.push(() => { if (!enabled) reset(); });
@@ -376,7 +377,7 @@ void main() {
     observeSize();
 
     const onPointerMove = event => {
-      if (running && event.pointerType === "mouse") pointer.pending = event;
+      if (running && !event.buttons && event.pointerType === "mouse") pointer.pending = event;
     };
     const onPointerLeave = () => {
       pointer.pending = null;
@@ -384,6 +385,7 @@ void main() {
       pointer.moving = pointer.mix > 0;
     };
     hero.addEventListener("pointermove", onPointerMove, { passive: true });
+    hero.addEventListener("pointerdown", onPointerLeave);
     hero.addEventListener("pointerleave", onPointerLeave);
     hero.addEventListener("pointercancel", onPointerLeave);
 
@@ -463,6 +465,7 @@ void main() {
       resizeObserver.disconnect();
       slideObserver.disconnect();
       hero.removeEventListener("pointermove", onPointerMove);
+      hero.removeEventListener("pointerdown", onPointerLeave);
       hero.removeEventListener("pointerleave", onPointerLeave);
       hero.removeEventListener("pointercancel", onPointerLeave);
       canvas.remove();

@@ -137,6 +137,21 @@ test('publication link labels follow the destination and duplicate DOIs appear o
   assert.match(doi, />DOI</);
 });
 
+test('pointer velocity is consistent across sampling rates and forgets a stopped or reversed drag', () => {
+  const ctx = context();
+  const sample = timeStamp => ({ timeStamp, clientX: timeStamp, clientY: 0 });
+  for (const dt of [4, 8, 16, 32]) {
+    const finger = ctx.pointerVelocity(sample(0));
+    for (let t = dt; t <= 128; t += dt) finger.move(sample(t));
+    const [vx, vy] = finger.release(sample(128));
+    assert.ok(Math.abs(vx - 1000) < 6);
+    assert.equal(vy, 0);
+    finger.move({ timeStamp: 144, clientX: 112, clientY: 0 });
+    assert.ok(finger.release(sample(144))[0] < 0);
+    assert.ok(Math.abs(finger.release(sample(400))[0]) < 1);
+  }
+});
+
 function carouselContext() {
   class Element extends EventTarget {
     constructor() { super(); this.attrs = {}; this.style = {}; this.hidden = false; this.classList = { toggle() {} }; }

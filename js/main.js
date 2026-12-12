@@ -285,22 +285,67 @@ function initializeCarousel() {
   wrap.carouselPaused ??= false;
 
   const stop = () => { clearInterval(timer); timer = null; };
-  let fade;
-  const update = index => {
+  const indicators = document.getElementById("carousel-indicators");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const transform = position => `translateX(${-100 * position}%)`;
+  let motion, fade, controlPointer;
+  // Keep the real slides on either side of the finger, including across the
+  // loop. No cloned links, extra focus targets, or empty space at either end.
+  function arrange(position) {
+    slides.forEach((slide, i) => {
+      const turns = Math.round((position - i) / slides.length);
+      slide.style.transform = turns ? transform(-turns * slides.length) : "";
+    });
+  }
+  function clearMotion() {
+    if (motion) {
+      motion.onfinish = null;
+      motion.cancel();
+      motion = null;
+    }
+    fade?.cancel();
+    fade = null;
+    slides.forEach(slide => { slide.style.transform = ""; });
+  }
+  function currentPosition() {
+    if (!motion) return idx;
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(wrap).transform);
+    return -matrix.m41 / wrap.getBoundingClientRect().width;
+  }
+
+  // Sample a critically damped spring with the actual release velocity.
+  // Percentage transforms keep the compositor animation valid through resize.
+  function settle(from, velocity) {
+    const d = from - idx;
+    if (!wrap.animate || Math.abs(d) < .0001 || reduced.matches) return;
+    const rate = 19;
+    const v = Math.max(-6, Math.min(6, velocity));
+    const frames = Array.from({ length: 33 }, (_, i) => {
+      const t = i * .016;
+      const offset = (d + (v + rate * d) * t) * Math.exp(-rate * t);
+      return { transform: transform(i === 32 ? idx : idx + offset) };
+    });
+    arrange((idx + from) / 2);
+    motion = wrap.animate(frames, { duration: 512, easing: "linear" });
+    motion.onfinish = clearMotion;
+  }
+
+  const update = (index, from = currentPosition(), velocity = 0) => {
     const previous = idx;
     idx = (index + slides.length) % slides.length;
-    // A loop or scrub can span six slides. Fade the outgoing slide in place
-    // over the destination so intermediate papers never fly past.
-    const jump = Math.abs(idx - previous) > 1;
-    fade?.cancel();
-    wrap.style.transitionProperty = jump ? "translate" : "";
-    wrap.style.transform = `translateX(-${idx * 100}%)`;
-    if (jump && !isReducedMotion()) {
-      const transform = `translateX(${(idx - previous) * 100}%)`;
-      fade = slides[previous].animate?.([
-        { transform, zIndex: 3, opacity: 1 },
-        { transform, zIndex: 3, opacity: 0 }
-      ], { duration: 360, easing: "cubic-bezier(.32, 0, .18, 1)" });
+    clearMotion();
+    wrap.style.transform = transform(idx);
+    // Skip intervening papers when scrubbing to a distant indicator.
+    if (Math.abs(index - previous) > 1 || Math.abs(from - index) > 2.5) {
+      if (!reduced.matches) {
+        const offset = transform(previous - idx);
+        fade = slides[previous].animate?.([
+          { transform: offset, zIndex: 3, opacity: 1 },
+          { transform: offset, zIndex: 3, opacity: 0 }
+        ], { duration: 300, easing: "cubic-bezier(.32, 0, .18, 1)" });
+      }
+    } else {
+      settle(from + idx - index, velocity);
     }
     slides.forEach((slide, i) => {
       slide.classList.toggle("active", i === idx);
@@ -317,19 +362,19 @@ function initializeCarousel() {
   };
   const sync = () => {
     stop();
-    const paused = wrap.carouselPaused || isReducedMotion();
+    const paused = wrap.carouselPaused || reduced.matches;
     if (pause) {
       pause.hidden = slides.length < 2;
       pause.textContent = paused ? "Play slideshow" : "Pause slideshow";
       pause.setAttribute("aria-label", paused ? "Play slideshow" : "Pause slideshow");
     }
-    const active = !gesture && !paused && slides.length > 1 && !document.hidden &&
+    const active = !gesture && controlPointer == null && !paused && slides.length > 1 && !document.hidden &&
       !carousel.matches(":hover") && !carousel.contains(document.activeElement) &&
       !document.querySelector(".overlay.active, .paper-zoom-modal.is-open, .legal-popup.active");
     wrap.setAttribute("aria-live", active ? "off" : "polite");
     if (active) timer = setInterval(() => update(idx + 1), 8000);
   };
-  const goTo = index => { update(index); sync(); };
+  const goTo = index => { if (!gesture) update(index); sync(); };
   dots.forEach((dot, i) => dot.addEventListener("click", () => goTo(i), { signal }));
   prev?.addEventListener("click", () => goTo(idx - 1), { signal });
   next?.addEventListener("click", () => goTo(idx + 1), { signal });
@@ -344,7 +389,10 @@ function initializeCarousel() {
   carousel.addEventListener("focusout", () => queueMicrotask(sync), { signal });
   document.addEventListener("visibilitychange", sync, { signal });
   document.addEventListener("site-modal-change", sync, { signal });
-  window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", sync, { signal });
+  reduced.addEventListener("change", () => {
+    if (reduced.matches) clearMotion();
+    sync();
+  }, { signal });
   carousel.addEventListener("keydown", event => {
     if (!event.target.closest(".carousel-indicators, .carousel-arrow, #carousel-pause")) return;
     if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
@@ -355,54 +403,98 @@ function initializeCarousel() {
     if (gesture) event.preventDefault();
   }, { signal });
   carousel.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary || event.button !== 0 || gesture || slides.length < 2) return;
     suppressClick = false;
-    // A pull on a glass control is separate from a swipe on the slide.
-    if (event.target.closest(".carousel-indicators, .carousel-arrow, .hero-btn") ||
-        (event.pointerType === "mouse" && event.target.closest("a, button"))) return;
-    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     stop();
+    if (event.target.closest(".carousel-indicators, .carousel-arrow, .hero-btn, #carousel-pause")) {
+      controlPointer = event.pointerId;
+      return;
+    }
+    // Catch a moving slide at its rendered position. Defer capture until we
+    // know this is horizontal so taps, vertical scroll and pinch stay native.
+    const start = currentPosition();
+    const width = wrap.getBoundingClientRect().width;
+    if (motion && start !== idx) {
+      clearMotion();
+      arrange(start);
+      wrap.style.transform = transform(start);
+    }
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY,
+      start, width, position: start, velocity: pointerVelocity(event) };
   }, { signal });
-  // Give direct feedback during a swipe. Compose translate with the slide
-  // transform so an interrupted swipe can settle without shifting the index.
+
+  function pan(event) {
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!gesture.panning) {
+      if (Math.abs(dx) <= Math.max(5, Math.abs(dy) * 1.15)) return;
+      gesture.panning = true;
+      suppressClick = true;
+      fade?.cancel();
+      if (event.type === "pointermove") carousel.setPointerCapture(event.pointerId);
+      wrap.classList.add("is-panning");
+      arrange(gesture.start);
+    }
+    if (event.type === "pointermove") gesture.velocity.move(event);
+    gesture.position = gesture.start - dx / gesture.width;
+    if (reduced.matches) return;
+    wrap.style.transform = transform(gesture.position);
+    indicators?.dispatchEvent(new CustomEvent("slide-pan", { detail: gesture.position }));
+  }
   document.addEventListener("pointermove", event => {
     if (!gesture || gesture.id !== event.pointerId) return;
     if (event.pointerType === "mouse" && !event.buttons) return cancel();
-    if (isReducedMotion()) return;
-    const dx = event.clientX - gesture.x;
-    if (!gesture.panning && Math.abs(dx) <= Math.max(5, Math.abs(event.clientY - gesture.y))) return;
-    if (!gesture.panning) {
-      gesture.panning = true;
-      wrap.style.transitionProperty = "";
-      wrap.classList.add("is-panning");
-    }
-    const edge = (idx === 0 && dx > 0) || (idx === slides.length - 1 && dx < 0);
-    const limit = edge ? 18 : 150;
-    wrap.style.translate = `${limit * Math.tanh(dx / limit)}px 0`;
+    pan(event);
   }, { signal, passive: true });
-  const release = () => {
+
+  function release() {
     if (gesture?.panning) {
       wrap.classList.remove("is-panning");
-      wrap.style.translate = "";
+      if (carousel.hasPointerCapture(gesture.id)) carousel.releasePointerCapture(gesture.id);
     }
     gesture = null;
-  };
+  }
   document.addEventListener("pointerup", event => {
+    if (event.pointerId === controlPointer) {
+      controlPointer = null;
+      sync();
+    }
     if (!gesture || gesture.id !== event.pointerId) return;
-    const dx = event.clientX - gesture.x;
-    const dy = event.clientY - gesture.y;
+    pan(event);
+    const { panning, position, start, width, velocity } = gesture;
     release();
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-      suppressClick = true;
-      goTo(idx + (dx < 0 ? 1 : -1));
-    } else sync();
-  }, { signal });
-  const cancel = () => {
-    if (!gesture) return;
-    release();
+    if (!panning && start === idx) return sync();
+
+    // Project a short flick. Holding still removes momentum, and pulling back
+    // to the starting point cancels even a fast reversal.
+    const [speed] = velocity.release(event);
+    const travel = (position - start) * width;
+    const base = Math.round(start);
+    const distance = (position - base) * width;
+    const projected = distance - .14 * speed;
+    const step = Math.abs(travel) >= 12 && Math.abs(projected) > Math.min(110, width * .27)
+      && projected * travel > 0 ? Math.sign(travel) : 0;
+    update(panning ? base + step : idx, position, -speed / width);
     sync();
-  };
-  carousel.addEventListener("pointercancel", cancel, { signal });
+  }, { signal });
+  function cancel(event) {
+    if (!gesture && controlPointer == null) return;
+    if (event?.pointerId == null || event.pointerId === controlPointer) controlPointer = null;
+    if (gesture && (event?.pointerId == null || event.pointerId === gesture.id)) {
+      const { position } = gesture;
+      release();
+      update(idx, position);
+    }
+    sync();
+  }
+  document.addEventListener("pointercancel", cancel, { signal });
+  carousel.addEventListener("lostpointercapture", event => {
+    if ((event.target === carousel && gesture?.panning) || event.pointerId === controlPointer) cancel(event);
+  }, { signal });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && (gesture || controlPointer != null)) cancel();
+  }, { signal });
   window.addEventListener?.("blur", cancel, { signal });
   carousel.addEventListener("click", event => {
     if (!suppressClick || !event.detail) return;
@@ -410,7 +502,7 @@ function initializeCarousel() {
     event.preventDefault();
     event.stopImmediatePropagation();
   }, { capture: true, signal });
-  wrap.carouselCleanup = () => { stop(); fade?.cancel(); release(); controls.abort(); };
+  wrap.carouselCleanup = () => { stop(); clearMotion(); release(); controls.abort(); };
   update(0);
   sync();
 }

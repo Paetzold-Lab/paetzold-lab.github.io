@@ -241,7 +241,7 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.locator('.submit-btn .btn-hover').count(), 1);
     console.log('PASS: successful retry preserves edits made during submission and restores the send button');
 
-    // Use real pointer input and CSS transitions here, before mocking the autoplay clock.
+    // Use real pointer input and animations here, before mocking the autoplay clock.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`${origin}/index.html`);
@@ -261,7 +261,14 @@ const server = http.createServer(async (req, res) => {
     // Release over the original link, where an unsuppressed click would navigate.
     const link = page.locator('.lab-intro-slide .hero-btn.secondary');
     const start = await center(link);
-    await drag(start, { x: start.x + 40, y: start.y });
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    for (const dx of [12, -12]) {
+      await page.mouse.move(start.x + dx, start.y);
+      const actual = (await center(link)).x - start.x;
+      assert.ok(actual / dx > .7 && actual / dx < 1, 'a small pull responds immediately in either direction');
+    }
+    await page.mouse.move(start.x + 40, start.y);
     const waitForPull = pulled => page.waitForFunction(({ x, pulled }) => {
       const rect = document.querySelector('.lab-intro-slide .hero-btn.secondary').getBoundingClientRect();
       const dx = rect.left + rect.width / 2 - x;
@@ -282,6 +289,32 @@ const server = http.createServer(async (req, res) => {
       }, index, { timeout: 2500 });
       assert.equal(await dots.nth(index).getAttribute('aria-current'), 'true');
     };
+    // Both sides of the loop must move with the pointer on the same frame.
+    // Reverse direction without letting go, then cancel a swipe.
+    const banner = await page.locator('.hero-carousel').boundingBox();
+    const handle = { x: banner.x + 340, y: banner.y + 76 };
+    const checkPan = async (index, dx) => {
+      await page.mouse.move(handle.x + dx, handle.y);
+      const rect = await page.locator('.carousel-slide').nth(index).boundingBox();
+      assert.ok(Math.abs(rect.x - banner.x - dx) < 1, `slide ${index} must follow ${dx}px`);
+    };
+    await page.mouse.move(handle.x, handle.y);
+    await page.mouse.down();
+    await checkPan(0, -180);
+    await checkPan(0, 180);
+    const last = await page.locator('.carousel-slide').last().boundingBox();
+    assert.ok(Math.abs(last.x + last.width - banner.x - 180) < 1, 'no gap behind the introduction');
+    await page.mouse.up();
+    await checkSlide(6);
+    await page.mouse.move(handle.x, handle.y);
+    await page.mouse.down();
+    await checkPan(6, -180);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await checkSlide(6);
+    await page.locator('#carousel-next').click();
+    await checkSlide(0);
+
     await drag(await center(dots.first()), await center(dots.nth(4)));
     await page.mouse.up();
     // A long jump must not sweep through the three intervening papers.
@@ -305,14 +338,22 @@ const server = http.createServer(async (req, res) => {
     await page.mouse.up();
     assert.equal(page.url(), `${origin}/index.html`, 'releasing outside the navigation cancels a drag');
     assert.equal(await page.locator('.glass-held').count(), 0);
-    await drag(home, destination);
-    const lensCenter = await page.locator('.top-nav ul').evaluate(track => {
+    const readLens = () => page.locator('.top-nav ul').evaluate(track => {
       const lens = getComputedStyle(track, '::before');
       const matrix = new DOMMatrixReadOnly(lens.transform);
       const origin = parseFloat(lens.transformOrigin);
       return track.getBoundingClientRect().left + origin + matrix.m41 +
         (parseFloat(lens.width) / 2 - origin) * matrix.a;
     });
+    await drag(destination, home);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page.mouse.move(home.x, home.y + 100);
+    await page.waitForTimeout(600);
+    assert.ok(Math.abs(await readLens() - home.x) < 1, 'cancel restores the current page');
+    assert.equal(page.url(), `${origin}/index.html`);
+    await drag(home, destination);
+    const lensCenter = await readLens();
     assert.ok(Math.abs(lensCenter - destination.x) < 2, 'glass follows the pointer before release');
     await page.mouse.up();
     await page.waitForURL(`${origin}/team.html`, { timeout: 5000 });
@@ -339,7 +380,7 @@ const server = http.createServer(async (req, res) => {
       for (let next = 1; next <= 7; next++) {
         await autoplayPage.clock.runFor(8100);
         assert.equal(await activeIndex(), next % 7, `autoplay at ${width}px, transition ${next}`);
-        // CSS transitions run on the compositor's real timeline, separately
+        // Slide animations run on the compositor's real timeline, separately
         // from the mocked JavaScript clock. Check the actual settled position.
         await new Promise(resolve => setTimeout(resolve, 750));
         const position = await autoplayPage.evaluate(() => {
