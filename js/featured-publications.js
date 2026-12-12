@@ -177,7 +177,7 @@ function ensurePaperZoomModal() {
     modal.innerHTML = `
       <button type="button" class="paper-zoom-backdrop" tabindex="-1" aria-label="Close preview"></button>
       <div class="paper-zoom-dialog" role="dialog" aria-modal="true" aria-labelledby="paper-zoom-title">
-        <button type="button" class="paper-zoom-close" aria-label="Close preview">&times;</button>
+        <button type="button" class="paper-zoom-close" aria-label="Close preview"><svg class="control-icon close-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5 19 19M19 5 5 19"/></svg></button>
         <div class="paper-zoom-image-wrap">
           <img src="${DEFAULT_PUBLICATION_IMAGE}" alt="">
         </div>

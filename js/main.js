@@ -65,7 +65,7 @@ function closeOverlay(overlay) {
 
 function initializeUI() {
   document.addEventListener("click", e => {
-    if (e.target.matches(".overlay-close, .blur-bg")) closeOverlay(e.target.closest(".overlay"));
+    if (e.target.closest(".overlay-close, .blur-bg")) closeOverlay(e.target.closest(".overlay"));
   });
 
   document.addEventListener("keydown", e => {

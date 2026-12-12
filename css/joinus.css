@@ -1,5 +1,5 @@
 .join-page {
-  padding-top: calc(var(--header-height) + 2rem);
+  padding-top: var(--header-height);
   min-height: calc(100dvh - var(--header-height));
   background: var(--color-bg);
 }
@@ -10,18 +10,6 @@
   background: #f2f2f2;
   border-bottom: 1px solid var(--color-border);
   position: relative;
-}
-
-.hero-section::after {
-  content: '';
-  position: absolute;
-  bottom: -20px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 2px;
-  background: var(--color-accent);
-  border-radius: 2px;
 }
 
 .hero-section h1 {
@@ -81,6 +69,7 @@
   color: #000;
   position: relative;
   padding-bottom: 0.8rem;
+  text-wrap: balance;
 }
 
 .position-content h2::after {
@@ -106,8 +95,10 @@
 .position-content ul {
   list-style: none;
   padding-left: 1rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: .8rem;
 }
+
+.position-content > :last-child { margin-bottom: 0; }
 
 .position-content ul li {
   margin-bottom: 0.5rem;
@@ -127,9 +118,9 @@
 .position-card.phd ul li:before,
 .position-card.visiting ul li:before { color: #111; }
 
-.requirements {
+.position-content .requirements {
   font-weight: 600;
-  margin: 1rem 0 0.5rem;
+  margin: .5rem 0 .65rem;
   font-size: 1.1rem;
 }
 

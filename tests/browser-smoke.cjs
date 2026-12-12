@@ -31,6 +31,21 @@ const server = http.createServer(async (req, res) => {
       ? route.continue() : route.fulfill({ status: 200, body: '' }));
     const page = await context.newPage();
     const errors = [];
+    // Measure the drawn paths in viewport coordinates. A centred line box
+    // alone cannot catch a glyph sitting low on its font baseline.
+    const checkIcons = async selector => {
+      const buttons = page.locator(selector);
+      assert.ok(await buttons.count(), selector);
+      const offsets = await buttons.evaluateAll(items => items.map(button => {
+        const icon = button.querySelector(".control-icon");
+        const bounds = icon.getBBox();
+        const middle = new DOMPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+          .matrixTransform(icon.getScreenCTM());
+        const rect = button.getBoundingClientRect();
+        return [Math.abs(middle.x - rect.x - rect.width / 2), Math.abs(middle.y - rect.y - rect.height / 2)];
+      }));
+      assert.ok(offsets.flat().every(offset => offset < .5), `${selector} icon centres: ${offsets}`);
+    };
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     const pages = ['index.html', 'research.html', 'team.html', 'join_us.html', 'contact.html', 'pi.html',
@@ -55,7 +70,9 @@ const server = http.createServer(async (req, res) => {
 
     await page.goto(`${origin}/index.html`);
     await page.waitForSelector('.pub-card');
+    await checkIcons('.search-btn, .gallery-controls button, .pub-scroll-btn');
     await page.locator('.search-btn').click();
+    await checkIcons('.overlay-close');
     await page.locator('.search-input').fill('Chenjun');
     await page.waitForSelector('.search-results a');
     assert.ok((await page.locator('.search-results').textContent()).includes('Chenjun Li'));
@@ -80,6 +97,7 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.evaluate(() => document.activeElement.className), 'search-btn');
     await page.locator('#open-legal-notice').click();
     assert.equal(await page.locator('#legal-notice-popup').getAttribute('aria-hidden'), 'false');
+    await checkIcons('.legal-popup-close');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'open-legal-notice');
     assert.equal(await page.locator('#carousel-indicators .dot').count(), 7);
@@ -97,6 +115,7 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#carousel-indicators .dot').nth(1).click();
     await page.locator('.carousel-slide.active .paper-collage-frame').first().click();
     assert.equal(await page.locator('#paper-zoom-modal').getAttribute('aria-hidden'), 'false');
+    await checkIcons('.paper-zoom-close');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#paper-zoom-modal').getAttribute('aria-hidden'), 'true');
     const photo = page.locator('.small-card').first();
@@ -149,6 +168,11 @@ const server = http.createServer(async (req, res) => {
     await activePage.hover();
     assert.equal(await activePage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 17, 17)');
     await page.locator('#sort-select').selectOption('citations');
+    await checkIcons('#sort-direction, .pagination-btn, .scroll-btn');
+    assert.equal(await page.locator('#sort-direction').getAttribute('aria-label'), 'Sort descending');
+    await page.locator('#sort-direction').click();
+    await checkIcons('#sort-direction');
+    assert.equal(await page.locator('#sort-direction').getAttribute('aria-label'), 'Sort ascending');
     assert.equal(await page.locator('.page-numbers [aria-current="page"]').textContent(), '1');
     console.log('PASS: publication URL parameters, whitespace search, filtering, pagination, and sorting');
     assert.deepEqual(errors.splice(0), [], 'unexpected browser interaction errors');
@@ -222,6 +246,7 @@ const server = http.createServer(async (req, res) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`${origin}/index.html`);
     await page.waitForSelector('#nav-home[aria-current="page"]');
+    await checkIcons('.carousel-arrow');
     await page.waitForSelector('.pub-card');
     const center = async locator => {
       const { x, y, width, height } = await locator.boundingBox();
@@ -321,9 +346,15 @@ const server = http.createServer(async (req, res) => {
           const hero = document.querySelector('.hero-carousel').getBoundingClientRect();
           const active = document.querySelector('.carousel-slide.active').getBoundingClientRect();
           const title = document.querySelector('.carousel-slide.active h2').getBoundingClientRect();
-          return { aligned: Math.abs(active.left - hero.left) < 1, titleVisible: title.left >= hero.left && title.right <= hero.right + 1 };
+          const art = document.querySelector('.carousel-slide.active .paper-collage, .carousel-slide.active .lab-intro-photo').getBoundingClientRect();
+          const controls = document.querySelector('.carousel-indicators').getBoundingClientRect();
+          return {
+            aligned: Math.abs(active.left - hero.left) < 1,
+            titleVisible: title.left >= hero.left && title.right <= hero.right + 1,
+            clearOfControls: art.bottom < controls.top && title.bottom < controls.top
+          };
         });
-        assert.ok(position.aligned && position.titleVisible, `paper must be visible at ${width}px, transition ${next}`);
+        assert.ok(position.aligned && position.titleVisible && position.clearOfControls, `paper must be visible at ${width}px, transition ${next}`);
         assert.ok((await autoplayPage.locator('.carousel-slide.active h2').textContent()).trim());
       }
       console.log(`PASS: all six research slides visibly rotate and loop back to the introduction at ${width}px`);

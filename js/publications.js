@@ -1,4 +1,5 @@
 const ITEMS_PER_PAGE = 5;
+const COMPACT_PAGER = "(max-width: 560px)";
 const LAB_MEMBERS = [
   "Adina Scheinfeld",
   "Alexander Berger",
@@ -30,7 +31,7 @@ function normalizeAuthorName(str) {
 
 function updateSortDirectionControl(button) {
   if (!button) return;
-  button.textContent = sortConfig.ascending ? "↑" : "↓";
+  button.classList.toggle("descending", !sortConfig.ascending);
   button.setAttribute("aria-label", sortConfig.ascending ? "Sort ascending" : "Sort descending");
 }
 
@@ -132,6 +133,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   await loadAndRenderPublications();
   window.addEventListener("resize", revealActiveFilters, { passive: true });
+  window.matchMedia(COMPACT_PAGER).addEventListener("change", () => {
+    if (!publicationsLoaded) return;
+    const total = getFilteredPublications().length;
+    if (total) updatePagination(total);
+  });
   container?.addEventListener("click", event => {
     if (event.target.closest(".retry-publications")) loadAndRenderPublications();
     if (event.target.closest("[data-reset-filters]")) clearPublicationFilters();
@@ -495,7 +501,7 @@ function updatePagination(total) {
 
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
   // Phones show a three-page window so the pager stays on a single row.
-  const max = window.matchMedia("(max-width: 480px)").matches ? 3 : 5;
+  const max = window.matchMedia(COMPACT_PAGER).matches ? 3 : 5;
   let s = Math.max(1, currentPage - Math.floor(max / 2));
   let e = Math.min(totalPages, s + max - 1);
   if (e - s + 1 < max) s = Math.max(1, e - max + 1);

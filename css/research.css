@@ -1,5 +1,5 @@
 .research-page {
-  padding-top: 71px;
+  padding-top: var(--header-height);
   background: var(--color-bg);
 }
 
@@ -57,7 +57,7 @@
   border-radius: var(--border-radius-lg);
   box-shadow: var(--shadow-small);
   position: sticky;
-  top: 86px;
+  top: calc(var(--header-height) + 1rem);
   z-index: 5;
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -84,12 +84,12 @@
 
 .pub-search input {
   width: 100%;
-  padding: 0.75rem 0.95rem;
+  padding: 0 1rem;
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-md);
   font-size: 0.9rem;
   transition: border-color 160ms, box-shadow 160ms;
-  height: 40px;
+  height: 44px;
   background: #fff;
   color: var(--color-text);
 }
@@ -107,7 +107,7 @@
 .pub-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.8rem;
+  gap: .55rem;
   width: 100%;
 }
 
@@ -125,7 +125,7 @@
   flex: 0 1 auto;
   text-align: center;
   white-space: nowrap;
-  min-width: 92px;
+  min-width: 4.5rem;
   color: var(--color-text);
 }
 
@@ -156,8 +156,8 @@
   border-color: var(--color-border);
   border-radius: var(--border-radius-md);
   min-width: 0;
-  padding: 0.45rem 0.75rem;
-  font-size: 0.84rem;
+  padding: .45rem .6rem;
+  font-size: .84rem;
 }
 
 .member-filter-label {
@@ -181,7 +181,8 @@
   background: white;
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-md);
-  padding: 0.8rem 2rem 0.8rem 1rem;
+  padding: 0 2.25rem 0 1rem;
+  height: 44px;
   font-size: 0.9rem;
   width: 200px;
   cursor: pointer;
@@ -213,8 +214,12 @@
   justify-content: center;
   cursor: pointer;
   transition: border-color 160ms, background-color 160ms, transform 160ms;
-  font-size: 1.2rem;
+  color: var(--color-text);
+  flex-shrink: 0;
 }
+
+#sort-direction .control-icon { transition: transform 220ms var(--ease-out); }
+#sort-direction.descending .control-icon { transform: rotate(180deg); }
 
 #sort-direction:hover {
   border-color: rgba(0, 0, 0, 0.34);
@@ -348,6 +353,7 @@
   color: var(--color-primary);
   text-decoration: none;
   font-size: 0.9rem;
+  min-height: 44px;
   transition: background var(--transition-medium), color var(--transition-medium), border-color var(--transition-medium), transform var(--transition-medium);
   border-radius: var(--border-radius-md);
   display: inline-flex;
@@ -431,17 +437,8 @@
   font-size: 0.78rem;
   line-height: 1.2;
   padding: 0.2rem 0.45rem;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@supports (content-visibility: auto) {
-  .pub-item {
-    content-visibility: auto;
-    contain-intrinsic-size: 1px 260px;
-  }
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .pub-category-badge {
@@ -523,11 +520,17 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 1.5rem;
+  gap: 1rem;
 }
 
 .pagination-btn {
-  padding: 0.8rem 1.5rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  color: var(--color-text);
   border: 1px solid var(--color-border);
   background: #fff;
   cursor: pointer;
@@ -581,6 +584,8 @@
 .page-numbers span.ellipsis {
   cursor: default;
 }
+
+.research-page + #footer-placeholder .footer { margin-top: 0; }
 
 .collaborators {
   padding: 5rem 0 4rem;
@@ -640,7 +645,8 @@
   align-items: center;
   justify-content: center;
   transition: background-color 160ms, box-shadow 160ms, opacity 180ms;
-  padding: 1rem;
+  padding: 0;
+  color: var(--color-text);
 }
 
 .scroll-btn:hover:not(:disabled) {
@@ -691,7 +697,7 @@
   justify-content: center;
   text-align: center;
   width: 300px;
-  height: 250px;
+  min-height: 250px;
   flex-shrink: 0;
   min-width: 280px;
   text-decoration: none;
@@ -724,11 +730,10 @@
 }
 
 .collab-info h3 {
-  margin: 1rem 0 0.5rem;
+  margin: 0 0 .5rem;
   font-size: 1.2rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   color: #000;
 }
 
@@ -752,13 +757,12 @@
   .publications-head .section-kicker { margin: 0; }
   .publications-head h1 { font-size: 2.35rem; }
   .publications-head p:last-child { font-size: 0.95rem; }
-  .pub-controls { padding: 1rem; gap: 1rem; position: static; }
+  .pub-controls { padding: 1rem; gap: .8rem; position: static; }
   .pub-controls-top { flex-direction: column; gap: 1rem; }
   .pub-sort { width: 100%; justify-content: space-between; }
-  #sort-select { flex: 1; width: calc(100% - 50px); height: 44px; }
-  #sort-direction { width: 44px; height: 44px; }
+  #sort-select { flex: 1; min-width: 0; }
   .pub-search { width: 100%; }
-  .pub-search input, #sort-select { font-size: 1rem; height: 44px; }
+  .pub-search input, #sort-select { font-size: 1rem; }
   .pub-filters,
   .pub-member-filters {
     width: 100%;
@@ -766,6 +770,7 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     padding-bottom: 0.15rem;
+    scroll-snap-type: x proximity;
     scrollbar-width: none;
   }
   .pub-filters::-webkit-scrollbar,
@@ -775,6 +780,7 @@
     flex: 0 0 auto;
     min-width: 0;
     min-height: 44px;
+    scroll-snap-align: start;
     padding: 0.62rem 0.85rem;
   }
   .member-filter-label {
@@ -784,20 +790,17 @@
     text-align: left;
     margin-right: 0.1rem;
   }
-  .pub-item { grid-template-columns: 1fr; padding: 0.9rem; gap: 1rem; }
+  .pub-item { grid-template-columns: minmax(0, 1fr); padding: 0.9rem; gap: 1rem; }
   .pub-thumb { min-height: 0; height: auto; max-height: 280px; }
   .pub-topline { flex-direction: column; gap: 0.45rem; }
   .pub-stats { justify-content: flex-start; }
   .pub-content h3 { font-size: 1.2rem; }
   .pub-meta { flex-wrap: wrap; }
-  .pub-tags span {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
   .venue-name, .year { width: auto; text-align: left; }
   .pub-links { justify-content: flex-start; flex-wrap: wrap; }
   .btn-link { width: auto; text-align: center; padding: 0.8rem 1rem; }
+  .collaborators { padding-block: 3rem; }
+  .collaborators .section-header { margin-bottom: 1.5rem; }
   .collab-wrapper { padding: 0 40px; }
   /* Keep one whole collaborator card between the arrows: where the card and the
      2rem gutters no longer fit, shrink the gutters to center it, then the card. */
@@ -815,19 +818,12 @@
   .pub-controls { position: static; }
 }
 
-/* The one-row pager needs up to ~690px (prev, 1 … 3-7 … last, next); below that
-   it pushed the arrows off-screen, so narrower screens stack it instead. */
+/* Move the arrows to a separate row before the widest page range wraps. */
 @media (max-width: 700px) {
   .pagination {
     gap: 0.5rem;
     flex-wrap: wrap;
     padding: 0 0.25rem;
-  }
-  .pagination-btn {
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    flex: 0 0 auto;
   }
   .page-numbers {
     flex: 1 1 100%;
@@ -838,23 +834,22 @@
     order: 2;
   }
   .page-numbers button,
-  .page-numbers span { width: 44px; height: 44px; font-size: 0.9rem; }
+  .page-numbers span { font-size: .9rem; }
+  .page-numbers span.ellipsis { width: 18px; }
+}
+
+@media (max-width: 560px) {
+  .page-numbers { gap: clamp(0px, 3vw - 9px, 4px); }
 }
 
 @media (max-width: 480px) {
-  .publications { padding: 3rem 1rem; }
+  .publications { padding: 1.6rem 1rem 3rem; }
   .publications-head h1 { font-size: 2.05rem; }
-  .pub-filters button,
-  .pub-member-filters button {
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
   .pub-thumb { min-height: 0; }
   .pagination { margin-top: 2rem; }
-  .page-numbers { gap: 0.25rem; }
-  .page-numbers span.ellipsis { width: 1.25rem; }
   .collab-wrapper { padding: 0 48px; }
   .collab-container { padding-inline: clamp(0px, calc((100% - 292px) / 2), 2rem); }
-  .scroll-btn { width: 44px; height: 44px; padding: 0.65rem; }
-  .collab-item { width: 260px; width: min(260px, calc(100cqi - 2rem)); padding: 1.5rem; min-width: 0; }
+  .collab-item { width: 260px; width: min(260px, calc(100cqi - 2rem)); padding: 1rem; min-width: 0; }
+  .collab-info h3 { font-size: 1.06rem; }
+  .collab-item img { height: 68px; }
 }
