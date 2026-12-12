@@ -8,84 +8,126 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   const wideLayout = window.matchMedia("(min-width: 769px)");
-  if (reducedMotion.matches) return;
-
-  const stopHandlers = [];
-  reducedMotion.addEventListener("change", () => {
-    if (reducedMotion.matches) stopHandlers.forEach(stop => stop());
-  });
+  const listeners = [];
+  let enabled = false;
 
   document.addEventListener("DOMContentLoaded", () => {
-    initTilt({ container: ".team-card", target: "img", maxDeg: 5, depth: "700px" });
+    initTilt({ container: ".team-card", target: "img", maxDeg: 4, depth: "700px" });
     initTilt({ container: ".profile-image", target: "img", maxDeg: 3, depth: "1000px" });
     initTilt({
       container: ".hero-carousel",
       target: ".carousel-slide.active .paper-collage, .carousel-slide.active .lab-intro-photo",
-      maxDeg: 2,
+      maxDeg: 1.6,
       depth: "1400px"
     });
     initHeroField();
+
+    const sync = () => {
+      enabled = finePointer.matches && !reducedMotion.matches && !document.hidden &&
+        !document.querySelector(".overlay.active, .paper-zoom-modal.is-open, .legal-popup.active");
+      listeners.forEach(update => update());
+    };
+    document.addEventListener("site-modal-change", sync);
+    document.addEventListener("visibilitychange", sync);
+    reducedMotion.addEventListener("change", sync);
+    finePointer.addEventListener("change", sync);
+    sync();
   });
+
+  // Exact critically damped spring. Keep velocity when the pointer reverses,
+  // and use elapsed seconds so a high refresh rate doesn't speed up the motion.
+  function axis() {
+    return { value: 0, target: 0, velocity: 0 };
+  }
+
+  function spring(a, dt, rate) {
+    const gap = a.value - a.target;
+    const speed = a.velocity + rate * gap;
+    const decay = Math.exp(-rate * dt);
+    a.value = a.target + (gap + speed * dt) * decay;
+    a.velocity = (a.velocity - rate * speed * dt) * decay;
+    if (Math.abs(a.value - a.target) > 0.003 || Math.abs(a.velocity) > 0.06) return true;
+    a.value = a.target;
+    a.velocity = 0;
+    return false;
+  }
 
   /* --- pointer tilt --- */
 
   function initTilt({ container, target, maxDeg, depth }) {
-    if (!finePointer.matches) return;
     document.querySelectorAll(container).forEach(box => {
+      const x = axis();
+      const y = axis();
       let element = null;
-      let pointer = null;
+      let pending = null;
+      let hovering = false;
       let frame = 0;
-      const releaseTimers = new Map();
+      let last = 0;
 
-      const settle = el => {
-        el.style.setProperty("--tilt-x", "0deg");
-        el.style.setProperty("--tilt-y", "0deg");
-        clearTimeout(releaseTimers.get(el));
-        // Drop the transform once it has eased back, so the element is untouched at rest.
-        releaseTimers.set(el, setTimeout(() => {
-          releaseTimers.delete(el);
-          if (el !== element) el.classList.remove("motion-tilt");
-        }, 500));
-      };
-
-      const apply = () => {
-        frame = 0;
-        const current = box.querySelector(target);
-        if (current !== element) {
-          if (element) settle(element);
-          element = current;
-          if (!element) return;
-          clearTimeout(releaseTimers.get(element));
-          releaseTimers.delete(element);
-          element.style.setProperty("--tilt-depth", depth);
-          element.classList.add("motion-tilt");
+      const reset = () => {
+        if (element) {
+          element.classList.remove("motion-tilt");
+          for (const key of ["--tilt-depth", "--tilt-x", "--tilt-y"]) element.style.removeProperty(key);
+          element = null;
         }
-        if (!element || !pointer) return;
-        const rect = box.getBoundingClientRect();
-        const x = Math.min(Math.max((pointer.x - rect.left) / rect.width, 0), 1) - 0.5;
-        const y = Math.min(Math.max((pointer.y - rect.top) / rect.height, 0), 1) - 0.5;
-        element.style.setProperty("--tilt-x", `${(-y * 2 * maxDeg).toFixed(2)}deg`);
-        element.style.setProperty("--tilt-y", `${(x * 2 * maxDeg).toFixed(2)}deg`);
-      };
-
-      const release = () => {
-        pointer = null;
+        x.value = x.velocity = x.target = y.value = y.velocity = y.target = 0;
+        pending = null;
+        hovering = false;
         cancelAnimationFrame(frame);
         frame = 0;
-        if (element) {
-          const el = element;
-          element = null;
-          settle(el);
+      };
+
+      const apply = now => {
+        frame = 0;
+        if (pending) {
+          const event = pending;
+          pending = null;
+          const current = box.querySelector(target);
+          if (current !== element) reset();
+          if (!current) return;
+          const rect = box.getBoundingClientRect();
+          if (!rect.width || !rect.height) return reset();
+          if (!element) {
+            element = current;
+            element.style.setProperty("--tilt-depth", depth);
+            element.classList.add("motion-tilt");
+          }
+          hovering = true;
+          x.target = (1 - 2 * Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))) * maxDeg;
+          y.target = (2 * Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) - 1) * maxDeg;
         }
+        const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
+        last = now;
+        const rate = hovering ? 32 : 24;
+        const movingX = spring(x, dt, rate);
+        const movingY = spring(y, dt, rate);
+        if (movingX || movingY) frame = requestAnimationFrame(apply);
+        else if (!hovering) return reset();
+        element.style.setProperty("--tilt-x", `${x.value.toFixed(3)}deg`);
+        element.style.setProperty("--tilt-y", `${y.value.toFixed(3)}deg`);
+      };
+
+      const wake = () => {
+        if (frame) return;
+        last = performance.now();
+        frame = requestAnimationFrame(apply);
+      };
+      const release = () => {
+        pending = null;
+        hovering = false;
+        x.target = y.target = 0;
+        if (element) wake();
+        else reset();
       };
 
       box.addEventListener("pointermove", event => {
-        if (event.pointerType !== "mouse") return;
-        pointer = { x: event.clientX, y: event.clientY };
-        if (!frame) frame = requestAnimationFrame(apply);
+        if (!enabled || event.pointerType !== "mouse") return;
+        pending = event;
+        wake();
       }, { passive: true });
       box.addEventListener("pointerleave", release);
-      stopHandlers.push(release);
+      box.addEventListener("pointercancel", release);
+      listeners.push(() => { if (!enabled) reset(); });
     });
   }
 
@@ -100,7 +142,7 @@
 
   function initHeroField() {
     const hero = document.querySelector(".hero-carousel");
-    if (!hero || lowPowerDevice() || !("IntersectionObserver" in window)) return;
+    if (!hero || lowPowerDevice() || !("IntersectionObserver" in window) || !("ResizeObserver" in window)) return;
 
     let field = null;
     let disabled = false;
@@ -111,7 +153,7 @@
         field = null;
         disabled = true;
       }
-      const wanted = inView && wideLayout.matches && !document.hidden && !reducedMotion.matches;
+      const wanted = enabled && inView && wideLayout.matches;
       if (wanted && !field && !disabled) field = createHeroField(hero);
       if (field) wanted ? field.start() : field.stop();
       if (field?.failed) {
@@ -127,13 +169,8 @@
     const begin = () => observer.observe(hero);
     if (document.readyState === "complete") setTimeout(begin, 400);
     else window.addEventListener("load", () => setTimeout(begin, 400), { once: true });
-    document.addEventListener("visibilitychange", sync);
     wideLayout.addEventListener("change", sync);
-    stopHandlers.push(() => {
-      observer.disconnect();
-      field?.destroy();
-      field = null;
-    });
+    listeners.push(sync);
   }
 
   const VERTEX_SHADER = `
@@ -298,7 +335,8 @@ void main() {
     let intensity = 0;
     let slowFrames = 0;
     let shown = false;
-    const pointer = { x: 0, y: 0, mix: 0, targetX: 0, targetY: 0, targetMix: 0 };
+    const pointer = { x: axis(), y: axis(), mix: 0, pending: null, inside: false, moving: false };
+    let boundsDirty = true;
 
     const resize = () => {
       scale = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -309,38 +347,77 @@ void main() {
         canvas.height = height;
         gl.viewport(0, 0, width, height);
       }
+      gl.uniform2f(u.resolution, width, height);
+      gl.uniform1f(u.scale, scale);
+      // Measure once per slide/size change, relative to the slide itself
+      // so the wrapper's horizontal transition never distorts the mask.
+      const slide = hero.querySelector(".carousel-slide.active");
+      const text = slide?.querySelector(".slide-content");
+      if (text) {
+        const c = slide.getBoundingClientRect();
+        const r = text.getBoundingClientRect();
+        gl.uniform4f(u.calm, (r.left - c.left) * scale, (c.bottom - r.bottom) * scale,
+          (r.right - c.left) * scale, (c.bottom - r.top) * scale);
+      } else gl.uniform4f(u.calm, 0, 0, 0, 0);
+      boundsDirty = false;
     };
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(canvas);
+    const invalidate = () => { boundsDirty = true; };
+    const resizeObserver = new ResizeObserver(invalidate);
+    const slides = hero.querySelector(".carousel-wrapper");
+    const observeSize = () => {
+      resizeObserver.disconnect();
+      resizeObserver.observe(canvas);
+      const text = slides?.querySelector(".carousel-slide.active .slide-content");
+      if (text) resizeObserver.observe(text);
+      invalidate();
+    };
+    const slideObserver = new MutationObserver(observeSize);
+    if (slides) slideObserver.observe(slides, { childList: true, subtree: true, attributeFilter: ["aria-hidden"] });
+    observeSize();
 
     const onPointerMove = event => {
-      if (event.pointerType !== "mouse") return;
-      const rect = canvas.getBoundingClientRect();
-      pointer.targetX = (event.clientX - rect.left) * scale;
-      pointer.targetY = (rect.bottom - event.clientY) * scale;
-      pointer.targetMix = 1;
-      // Start the glow where the mouse enters rather than sweeping in from a corner.
-      if (pointer.mix < 0.01) {
-        pointer.x = pointer.targetX;
-        pointer.y = pointer.targetY;
-      }
+      if (running && event.pointerType === "mouse") pointer.pending = event;
     };
-    const onPointerLeave = () => { pointer.targetMix = 0; };
+    const onPointerLeave = () => {
+      pointer.pending = null;
+      pointer.inside = false;
+      pointer.moving = pointer.mix > 0;
+    };
     hero.addEventListener("pointermove", onPointerMove, { passive: true });
     hero.addEventListener("pointerleave", onPointerLeave);
+    hero.addEventListener("pointercancel", onPointerLeave);
 
-    const calmBox = () => {
-      const text = hero.querySelector(".carousel-slide.active .slide-content");
-      if (!text) return [0, 0, 0, 0];
-      const c = canvas.getBoundingClientRect();
-      const r = text.getBoundingClientRect();
-      return [(r.left - c.left) * scale, (c.bottom - r.bottom) * scale, (r.right - c.left) * scale, (c.bottom - r.top) * scale];
+    const updatePointer = dt => {
+      if (!pointer.pending && !pointer.moving) return;
+      if (pointer.pending) {
+        const rect = canvas.getBoundingClientRect();
+        const { clientX, clientY } = pointer.pending;
+        pointer.pending = null;
+        pointer.inside = clientX <= rect.right;
+        if (pointer.inside) {
+          pointer.x.target = (clientX - rect.left) * scale;
+          pointer.y.target = (rect.bottom - clientY) * scale;
+          // Fade in at the entry point without crossing the entire banner.
+          if (pointer.mix < 0.01) {
+            pointer.x.value = pointer.x.target;
+            pointer.y.value = pointer.y.target;
+            pointer.x.velocity = pointer.y.velocity = 0;
+          }
+        }
+      }
+      const movingX = spring(pointer.x, dt, 20);
+      const movingY = spring(pointer.y, dt, 20);
+      const fade = Number(pointer.inside) - pointer.mix;
+      pointer.mix += fade * (1 - Math.exp(-dt * 7));
+      pointer.moving = movingX || movingY || Math.abs(fade) > 0.01;
+      if (!pointer.moving) pointer.mix = Number(pointer.inside);
     };
 
     const render = now => {
       frame = requestAnimationFrame(render);
       const delta = now - lastFrame;
-      if (delta < FRAME_MS - 2) return;
+      const interval = pointer.pending || pointer.moving ? 1000 / 60 : FRAME_MS;
+      if (delta < interval - 2) return;
       // Fall back to the static banner if this device cannot keep up.
       slowFrames = delta > 90 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
       if (slowFrames > 12) {
@@ -348,21 +425,16 @@ void main() {
         return;
       }
       lastFrame = now;
-      elapsed += Math.min(delta, 100) / 1000;
-      intensity = Math.min(1, intensity + 0.04);
-      pointer.x += (pointer.targetX - pointer.x) * 0.08;
-      pointer.y += (pointer.targetY - pointer.y) * 0.08;
-      pointer.mix += (pointer.targetMix - pointer.mix) * 0.05;
+      const dt = Math.min(delta, 100) / 1000;
+      elapsed += dt;
+      intensity = Math.min(1, intensity + 1.2 * dt);
+      if (boundsDirty) resize();
+      updatePointer(dt);
 
-      gl.uniform2f(u.resolution, canvas.width, canvas.height);
       gl.uniform1f(u.time, elapsed);
-      gl.uniform1f(u.scale, scale);
-      gl.uniform2f(u.pointer, pointer.x, pointer.y);
+      gl.uniform2f(u.pointer, pointer.x.value, pointer.y.value);
       gl.uniform1f(u.pointerMix, pointer.mix);
-      gl.uniform4fv(u.calm, calmBox());
       gl.uniform1f(u.intensity, intensity);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (!shown) {
         shown = true;
@@ -373,20 +445,26 @@ void main() {
     const start = () => {
       if (running || api.failed) return;
       running = true;
-      resize();
+      invalidate();
       lastFrame = performance.now() - FRAME_MS;
       frame = requestAnimationFrame(render);
     };
     const stop = () => {
       running = false;
       cancelAnimationFrame(frame);
+      onPointerLeave();
+      pointer.mix = 0;
+      pointer.moving = false;
     };
     const destroy = () => {
+      if (api.failed) return;
       stop();
       api.failed = true;
       resizeObserver.disconnect();
+      slideObserver.disconnect();
       hero.removeEventListener("pointermove", onPointerMove);
       hero.removeEventListener("pointerleave", onPointerLeave);
+      hero.removeEventListener("pointercancel", onPointerLeave);
       canvas.remove();
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     };

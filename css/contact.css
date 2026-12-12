@@ -83,6 +83,8 @@
 .form-group textarea {
   width: 100%;
   padding: 0.8rem 0;
+  display: block;
+  font: inherit;
   font-size: 1rem;
   border: none;
   background: transparent;
@@ -96,21 +98,29 @@
   width: 100%;
   height: 2px;
   background: var(--color-border);
-  transition: background 0.3s ease;
+  pointer-events: none;
 }
 
-.form-group input:focus ~ .focus-border,
-.form-group textarea:focus ~ .focus-border {
+.focus-border::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   background: var(--color-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 240ms var(--ease-out);
 }
+
+.form-group:focus-within .focus-border::after { transform: scaleX(1); }
 
 .form-group label {
   position: absolute;
   left: 0;
   top: 0.8rem;
-  color: #999;
+  color: #666;
   font-size: 1rem;
-  transition: 0.3s ease;
+  transform-origin: left top;
+  transition: transform 240ms var(--ease-out), color 160ms;
   pointer-events: none;
 }
 
@@ -118,8 +128,7 @@
 .form-group input:not(:placeholder-shown) ~ label,
 .form-group textarea:focus ~ label,
 .form-group textarea:not(:placeholder-shown) ~ label {
-  top: -1.2rem;
-  font-size: 0.8rem;
+  transform: translateY(-1.9rem) scale(.82);
   color: var(--color-accent);
 }
 
@@ -138,8 +147,10 @@
   font-size: 1rem;
   cursor: pointer;
   overflow: hidden;
-  transition: transform 0.3s ease;
+  transition: transform 320ms var(--ease-spring), background-color 180ms;
 }
+
+.submit-btn:active:not(:disabled) { transform: scale(.97); }
 
 .submit-btn:hover {
   transform: translateY(-2px);
@@ -153,12 +164,13 @@
   width: 100%;
   height: 100%;
   background: rgba(255,255,255,0.1);
-  transform: translateX(-100%);
-  transition: transform 0.3s ease;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms;
 }
 
 .submit-btn:hover .btn-hover {
-  transform: translateX(0);
+  opacity: 1;
 }
 
 .submit-btn.success {
@@ -224,7 +236,7 @@
   .typing-title { font-size: 2.5rem !important; }
   .contact-container { grid-template-columns: 1fr; min-height: auto; gap: 2rem; }
   .contact-form-section { padding: 1.5rem; }
-  .map-section { height: 300px; }
+  .map-section { min-height: 0; height: 300px; }
 }
 
 @media (max-width: 568px) {
@@ -238,9 +250,9 @@
   .submit-btn { width: 100%; }
 }
 
-.form-group label { color: #666; }
-.form-group input:focus-visible,
-.form-group textarea:focus-visible { outline: 2px solid #111; outline-offset: 4px; }
+@media (forced-colors: active) {
+  .form-group :is(input, textarea):focus-visible { outline: 2px solid Highlight; }
+}
 .form-status { margin-top: 1rem; font-size: 0.95rem; line-height: 1.5; }
 .form-status:empty { display: none; }
 .contact-alternative { margin-top: 1.25rem; font-size: 0.95rem; overflow-wrap: anywhere; }

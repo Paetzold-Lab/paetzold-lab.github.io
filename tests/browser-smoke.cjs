@@ -59,6 +59,10 @@ const server = http.createServer(async (req, res) => {
     await page.locator('.search-input').fill('Chenjun');
     await page.waitForSelector('.search-results a');
     assert.ok((await page.locator('.search-results').textContent()).includes('Chenjun Li'));
+    await page.keyboard.press('ArrowDown');
+    assert.ok(await page.locator('.search-results a').first().evaluate(item => item === document.activeElement));
+    await page.keyboard.press('ArrowUp');
+    assert.ok(await page.locator('.search-input').evaluate(input => input === document.activeElement));
     const backdropCoversResults = await page.locator('#search-overlay').evaluate(overlay => {
       overlay.scrollTop = overlay.scrollHeight;
       const rect = overlay.querySelector('.blur-bg').getBoundingClientRect();
@@ -95,6 +99,19 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.locator('#paper-zoom-modal').getAttribute('aria-hidden'), 'false');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#paper-zoom-modal').getAttribute('aria-hidden'), 'true');
+    const photo = page.locator('.small-card').first();
+    await photo.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.paper-zoom-modal.is-open');
+    const zoom = page.locator('.paper-zoom-image-wrap img');
+    assert.equal(await zoom.getAttribute('alt'), await photo.locator('img').getAttribute('alt'));
+    await page.keyboard.press('Escape');
+    assert.ok(await photo.evaluate(item => item === document.activeElement));
+    await page.locator('#gallery-next').click();
+    await page.waitForFunction(() => document.querySelector('.cards-scroll-wrapper').scrollLeft > 1);
+    await page.locator('#gallery-prev').click();
+    await page.waitForFunction(() => document.querySelector('.cards-scroll-wrapper').scrollLeft < 1);
+    console.log('PASS: keyboard search, gallery preview, focus return and gallery navigation');
     await page.locator('.pub-card-image img').first().evaluate(img => { img.src = 'data:image/png;base64,eA=='; });
     await page.waitForFunction(() => {
       const img = document.querySelector('.pub-card-image img');
@@ -152,7 +169,10 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#message').fill('   short   ');
     await page.locator('.submit-btn').click();
     assert.equal(await page.locator('#message').evaluate(el => el.checkValidity()), false);
+    assert.ok((await page.locator('.form-status').textContent()).includes('10 characters'));
     await page.locator('#message').fill('This is an automated test message.');
+    assert.equal(await page.locator('.form-status').textContent(), '');
+    assert.ok(await page.locator('#message').evaluate(el => el.checkValidity()));
     await page.waitForTimeout(2600);
     let posts = 0;
     await page.route('https://script.google.com/**', route => {
@@ -254,7 +274,13 @@ const server = http.createServer(async (req, res) => {
     await checkSlide(4);
 
     const destination = await center(page.locator('#nav-team'));
-    await drag(await center(page.locator('#nav-home')), destination);
+    const home = await center(page.locator('#nav-home'));
+    await drag(home, destination);
+    await page.mouse.move(home.x, home.y + 100, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(page.url(), `${origin}/index.html`, 'releasing outside the navigation cancels a drag');
+    assert.equal(await page.locator('.glass-held').count(), 0);
+    await drag(home, destination);
     const lensCenter = await page.locator('.top-nav ul').evaluate(track => {
       const lens = getComputedStyle(track, '::before');
       const matrix = new DOMMatrixReadOnly(lens.transform);

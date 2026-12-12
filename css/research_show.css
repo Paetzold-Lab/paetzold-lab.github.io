@@ -19,9 +19,6 @@
   font-size: 2.8rem;
   line-height: 1;
   margin-bottom: 0;
-  opacity: 0;
-  transform: translateY(20px);
-  animation: fadeInUp 0.8s ease forwards;
   position: relative;
   display: block;
   margin: 0;
@@ -38,8 +35,6 @@
   width: 60px;
   height: 2px;
   background: var(--color-accent);
-  opacity: 0;
-  animation: researchTitleLineIn 0.8s ease 0.25s forwards;
 }
 
 .research-description {
@@ -48,27 +43,6 @@
   font-size: 1.08rem;
   line-height: 1.78;
   color: var(--color-text-light);
-  opacity: 0;
-  transform: translateY(20px);
-  animation: fadeInUp 0.8s ease 0.2s forwards;
-}
-
-@keyframes fadeInUp {
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes researchTitleLineIn {
-  0% {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 @media (max-width: 1024px) {

@@ -1,5 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
-  document.addEventListener("header-loaded", initializeHeader);
+  document.addEventListener("header-loaded", initializeSearch);
   document.addEventListener("search-overlay-loaded", initializeSearch);
 
   initializeUI();
@@ -43,20 +43,9 @@ function highlightTerm(value, term) {
   return output + escapeHTML(text.slice(lastIndex));
 }
 
-function initializeHeader() {
-  document
-    .querySelector(".search-btn")
-    ?.addEventListener("click", () => {
-      const o = document.getElementById("search-overlay");
-      if (!o) return;
-      openOverlay(o);
-      document.dispatchEvent(new CustomEvent("search-overlay-open"));
-      document.querySelector(".search-input")?.focus();
-    });
-}
-
-function openOverlay(overlay) {
-  overlay.previousFocus = document.activeElement;
+function openOverlay(overlay, opener) {
+  overlay.previousFocus = opener;
+  overlay.scrollTop = 0;
   overlay.removeAttribute("inert");
   overlay.classList.add("active");
   overlay.setAttribute("aria-hidden", "false");
@@ -69,7 +58,7 @@ function closeOverlay(overlay) {
   overlay.classList.remove("active");
   overlay.setAttribute("aria-hidden", "true");
   document.body.classList.remove("overlay-open");
-  overlay.previousFocus?.focus?.();
+  overlay.previousFocus?.focus({ preventScroll: true });
   overlay.setAttribute("inert", "");
   document.dispatchEvent(new CustomEvent("site-modal-change"));
 }
@@ -82,6 +71,7 @@ function initializeUI() {
   document.addEventListener("keydown", e => {
     const activeOverlay = document.querySelector(".overlay.active");
     if (!activeOverlay) return;
+    if (e.isComposing) return;
     if (e.key === "Escape") {
       closeOverlay(activeOverlay);
       return;
@@ -104,29 +94,30 @@ function initializeUI() {
       first.focus();
     }
   });
-
-  const title = document.querySelector(".typing-title");
-  if (!title || !("IntersectionObserver" in window) || isReducedMotion()) return;
-
-  const titleObserver = new IntersectionObserver(
-    entries => {
-      entries.forEach(entry => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add("animate");
-        titleObserver.unobserve(entry.target);
-      });
-    },
-    { threshold: 0.5 }
-  );
-  titleObserver.observe(title);
 }
 
 function initializeSearch() {
-  const input = document.querySelector(".search-input");
-  const results = document.querySelector(".search-results");
-  if (!input || !results) return;
+  // Fragments can arrive in either order, including on a slow connection.
+  const button = document.querySelector(".search-btn");
+  const overlay = document.getElementById("search-overlay");
+  const input = overlay?.querySelector(".search-input");
+  const results = overlay?.querySelector(".search-results");
+  if (!button) return;
+  button.hidden = !input || !results;
+  if (button.hidden || button.dataset.searchReady) return;
+  button.dataset.searchReady = "true";
+  button.addEventListener("click", () => {
+    openOverlay(overlay, button);
+    input.focus({ preventScroll: true });
+    getSearchIndex().catch(() => {});
+  });
 
+  let revision = 0;
+  let loading;
   const renderResults = async () => {
+    const request = ++revision;
+    clearTimeout(loading);
+    overlay.scrollTop = 0;
     const rawQuery = input.value.trim();
     const q = rawQuery.toLowerCase();
     if (!q) {
@@ -134,17 +125,22 @@ function initializeSearch() {
       return;
     }
 
-    results.innerHTML = '<div class="search-result-item is-loading">Searching...</div>';
+    // A warm index resolves before paint. Only show progress for a slow load.
+    loading = setTimeout(() => {
+      results.innerHTML = '<div class="search-result-item is-loading">Searching…</div>';
+    }, 180);
     let index;
     try {
       index = await getSearchIndex();
     } catch {
-      if (input.value.trim().toLowerCase() === q) {
+      if (request === revision) {
         results.innerHTML = '<p class="search-result-item is-empty">Search could not load. Check your connection, then <button type="button" class="retry-search">try again</button>.</p>';
       }
       return;
+    } finally {
+      if (request === revision) clearTimeout(loading);
     }
-    if (input.value.trim().toLowerCase() !== q) return;
+    if (request !== revision || input.value.trim().toLowerCase() !== q) return;
 
     const matches = index
       .filter(p => p.searchTitle.includes(q) || p.searchContent.includes(q))
@@ -164,7 +160,7 @@ function initializeSearch() {
         const snippet = (start ? "..." : "") + p.content.slice(start, end) + (end < p.content.length ? "..." : "");
 
         return `
-          <a class="search-result-item" href="${escapeHTML(p.url)}" data-url="${escapeHTML(p.url)}">
+          <a class="search-result-item" href="${escapeHTML(p.url)}">
             <h3>${highlightTerm(p.title, rawQuery)}</h3>
             <p>${highlightTerm(snippet, rawQuery)}</p>
           </a>`;
@@ -172,21 +168,27 @@ function initializeSearch() {
       .join("");
   };
 
-  const debouncedRender = debounce(renderResults, 120);
-  input.addEventListener("input", debouncedRender);
-  input.addEventListener("focus", () => {
-    if (!searchIndexPromise) getSearchIndex().catch(() => {});
-  }, { once: true });
-  document.addEventListener("search-overlay-open", () => getSearchIndex().catch(() => {}), { once: true });
-
-  results.addEventListener("click", e => {
-    if (e.target.closest(".retry-search")) {
-      searchIndexPromise = null;
+  input.addEventListener("input", event => {
+    if (!event.isComposing) renderResults();
+  });
+  input.addEventListener("compositionend", renderResults);
+  results.addEventListener("click", event => {
+    if (event.target.closest(".retry-search")) {
+      input.focus({ preventScroll: true });
       renderResults();
-      return;
     }
-    const item = e.target.closest(".search-result-item");
-    if (item?.dataset.url && item.tagName !== "A") window.location.href = item.dataset.url;
+  });
+  overlay.addEventListener("keydown", event => {
+    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const items = [input, ...results.querySelectorAll("a")];
+    const index = items.indexOf(event.target);
+    if (index < 0 || items.length === 1) return;
+    const next = items[index + (event.key === "ArrowDown" ? 1 : -1)];
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
   });
 }
 
@@ -280,7 +282,7 @@ function initializeCarousel() {
   let timer;
   let gesture = null;
   let suppressClick = false;
-  wrap.carouselPaused ??= isReducedMotion();
+  wrap.carouselPaused ??= false;
 
   const stop = () => { clearInterval(timer); timer = null; };
   let fade;
@@ -452,6 +454,7 @@ function initializeContactForm() {
   if (!button) return;
   const buttonContents = [...button.childNodes];
   const status = document.createElement("p");
+  status.id = "contact-status";
   status.className = "form-status";
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
@@ -464,7 +467,18 @@ function initializeContactForm() {
   form.appendChild(trap);
   const openedAt = Date.now();
   let pending = false;
-  form.addEventListener("input", event => event.target.setCustomValidity?.(""));
+  // Use the inline status for custom errors. A native validation bubble on
+  // the last field can cover Send even after the message has been corrected.
+  form.addEventListener("input", ({ target }) => {
+    if (target.getAttribute("aria-describedby") !== status.id) return;
+    target.setCustomValidity("");
+    target.removeAttribute("aria-invalid");
+    target.removeAttribute("aria-describedby");
+    status.textContent = "";
+  });
+  form.addEventListener("invalid", event => {
+    if (event.target.getAttribute("aria-describedby") === status.id) event.preventDefault();
+  }, true);
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -481,7 +495,9 @@ function initializeContactForm() {
     if (invalid) {
       const input = form.elements.namedItem(invalid.field);
       input?.setCustomValidity(invalid.message);
-      input?.reportValidity();
+      status.textContent = invalid.message;
+      input?.setAttribute("aria-invalid", "true");
+      input?.setAttribute("aria-describedby", status.id);
       input?.focus();
       return;
     }
@@ -521,15 +537,31 @@ function initializeHorizontalScroller(container, prev, next) {
     prev.disabled = container.scrollLeft <= 8;
     next.disabled = container.scrollLeft >= container.scrollWidth - container.clientWidth - 8;
   };
-  const move = direction => container.scrollBy({
-    left: direction * Math.max(240, container.clientWidth * 0.8),
-    behavior: isReducedMotion() ? "instant" : "smooth"
-  });
+  // Step by whole cards. Rapid presses continue from the last requested
+  // position, even while the browser is still easing into it.
+  let goal = null;
+  const release = () => { goal = null; };
+  const move = direction => {
+    const cards = [...container.querySelectorAll(".pub-card, .small-card, .collab-item")];
+    if (!cards.length) return;
+    const max = container.scrollWidth - container.clientWidth;
+    const current = goal ?? container.scrollLeft;
+    const first = cards[0].offsetLeft;
+    const stops = [0, ...cards.map(card => card.offsetLeft - first), max];
+    const ahead = stops.filter(x => x >= 0 && x <= max && direction * (x - current) > 8);
+    if (direction < 0) ahead.reverse();
+    if (!ahead.length) return;
+    goal = ahead.filter(x => Math.abs(x - current) <= container.clientWidth + 1).at(-1) ?? ahead[0];
+    container.scrollTo({ left: goal, behavior: isReducedMotion() ? "instant" : "smooth" });
+  };
+  for (const type of ["pointerdown", "wheel", "keydown", "scrollend"]) {
+    container.addEventListener(type, release, { passive: true });
+  }
   prev.addEventListener("click", () => move(-1));
   next.addEventListener("click", () => move(1));
   container.addEventListener("scroll", sync, { passive: true });
   container.querySelectorAll("img").forEach(img => img.addEventListener("load", sync));
-  if ("ResizeObserver" in window) new ResizeObserver(sync).observe(container);
+  if ("ResizeObserver" in window) new ResizeObserver(() => { release(); sync(); }).observe(container);
   window.addEventListener("resize", sync, { passive: true });
   sync();
 }

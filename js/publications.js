@@ -138,46 +138,48 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   document.getElementById("clear-pub-filters")?.addEventListener("click", clearPublicationFilters);
 
-  let to;
-  searchInput?.addEventListener("input", e => {
-    clearTimeout(to);
-    to = setTimeout(() => {
-      searchQuery = e.target.value.trim().toLowerCase();
+  let searchTimer;
+  function scheduleSearch(event) {
+    clearTimeout(searchTimer);
+    if (event.isComposing) return;
+    searchTimer = setTimeout(() => {
+      const value = searchInput.value.trim();
+      const query = value.toLowerCase();
+      if (query === searchQuery) return;
+      searchQuery = query;
       currentPage = 1;
       applyFiltersAndRender();
       const url = new URL(window.location);
-      const value = e.target.value.trim();
       url.searchParams.delete("search");
       value ? url.searchParams.set("q", value) : url.searchParams.delete("q");
       window.history.replaceState({}, "", url);
-    }, 300);
-  });
+    }, searchInput.value ? 150 : 0);
+  }
+  searchInput?.addEventListener("input", scheduleSearch);
+  searchInput?.addEventListener("compositionend", scheduleSearch);
 
-  pages?.addEventListener("click", e => {
-    const pageButton = e.target.closest("[data-page]");
-    if (pageButton) {
-      currentPage = +pageButton.dataset.page;
-      applyFiltersAndRender();
-      window.scrollTo({ top: document.querySelector(".publications").offsetTop - 100, behavior: isReducedMotion() ? "instant" : "smooth" });
-    }
-  });
+  function goToPage(page) {
+    if (page === currentPage || !container) return;
+    currentPage = page;
+    applyFiltersAndRender();
+    // Land on the first new paper, clear of the pinned header and filters.
+    const panel = document.querySelector(".pub-controls");
+    const style = getComputedStyle(panel);
+    const inset = style.position === "sticky"
+      ? parseFloat(style.top) + panel.offsetHeight
+      : document.querySelector(".header").offsetHeight;
+    window.scrollTo({
+      top: window.scrollY + container.getBoundingClientRect().top - inset - 16,
+      behavior: isReducedMotion() ? "instant" : "smooth"
+    });
+  }
 
-  prev?.addEventListener("click", () => {
-    if (currentPage > 1) {
-      currentPage--;
-      applyFiltersAndRender();
-      window.scrollTo({ top: document.querySelector(".publications").offsetTop - 100, behavior: isReducedMotion() ? "instant" : "smooth" });
-    }
+  pages?.addEventListener("click", event => {
+    const button = event.target.closest("[data-page]");
+    if (button) goToPage(Number(button.dataset.page));
   });
-
-  next?.addEventListener("click", () => {
-    const total = Math.ceil(getFilteredPublications().length / ITEMS_PER_PAGE);
-    if (currentPage < total) {
-      currentPage++;
-      applyFiltersAndRender();
-      window.scrollTo({ top: document.querySelector(".publications").offsetTop - 100, behavior: isReducedMotion() ? "instant" : "smooth" });
-    }
-  });
+  prev?.addEventListener("click", () => goToPage(currentPage - 1));
+  next?.addEventListener("click", () => goToPage(currentPage + 1));
 
   sortSel?.addEventListener("change", () => {
     sortConfig.field = sortSel.value;
@@ -200,9 +202,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 function attachFilterListeners() {
   document.querySelectorAll(".pub-filters button").forEach(btn =>
     btn.addEventListener("click", () => {
+      if (activeFilter === btn.dataset.filter && currentPage === 1) return;
       activeFilter = btn.dataset.filter;
-      document.querySelectorAll(".pub-filters button").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
       currentPage = 1;
       applyFiltersAndRender();
 
@@ -234,8 +235,8 @@ function updateMemberButtons(list) {
 function attachMemberFilterListeners() {
   document.querySelectorAll(".pub-member-filters button").forEach(btn =>
     btn.addEventListener("click", () => {
+      if (activeMember === btn.dataset.member && currentPage === 1) return;
       activeMember = btn.dataset.member || "";
-      document.querySelectorAll(".pub-member-filters button").forEach(b => b.classList.toggle("active", b.dataset.member === activeMember));
       currentPage = 1;
       applyFiltersAndRender();
 

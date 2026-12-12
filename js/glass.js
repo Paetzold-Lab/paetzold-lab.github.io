@@ -18,7 +18,6 @@
   const filters = new Map();
   const tracked = new WeakSet();
   let defs = null;
-  let scanQueued = false;
 
   const sizeObserver = new ResizeObserver(entries => entries.forEach(entry => applyLens(entry.target)));
 
@@ -131,7 +130,6 @@
   }
 
   function scan() {
-    scanQueued = false;
     document.querySelectorAll(SELECTOR).forEach(element => {
       if (tracked.has(element)) return;
       tracked.add(element);
@@ -139,15 +137,9 @@
     });
   }
 
-  function queueScan() {
-    if (scanQueued) return;
-    scanQueued = true;
-    requestAnimationFrame(scan);
-  }
-
   // Keep the actual links and buttons in place. The moving lens is drawn by
   // the track, so hit testing, focus order and accessible names stay native.
-  const BUTTON = ".hero-btn, .carousel-arrow, .pub-scroll-btn, .paper-zoom-close, .search-btn, .overlay-close";
+  const BUTTON = ".hero-btn, .carousel-arrow, .pub-scroll-btn, .paper-zoom-close, .search-btn, .overlay-close, .gallery-controls button, .collaborators .scroll-btn, .legal-popup-close";
   const ITEM = ".top-nav a, .carousel-indicators .dot";
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
@@ -185,7 +177,9 @@
       frame = requestAnimationFrame(step);
     }
 
-    function set(goal, immediate = false, drag = 22, rate = 16) {
+    function set(goal, immediate = false, drag = 20, rate = 19, impulse = 0) {
+      // Give even a tap shorter than one frame a little weight.
+      velocity[velocity.length - 1] += impulse;
       target = goal;
       damping = drag;
       frequency = rate;
@@ -211,12 +205,19 @@
     const nav = element.closest(".top-nav");
     const base = nav ? 80 : 44;
     const track = { element, items: [] };
+    // Keep deformation independent from position. A finger controls the
+    // centre directly while the rim lags slightly, even during a reversal.
+    const shape = spring([0, 0], ([lean, lift]) => {
+      element.style.setProperty("--glint", (32 + lean) + "%");
+      element.style.setProperty("--lift", String(1 + lift / 100));
+    });
+    const relax = () => shape([0, 0], false, 16, 24);
     tracks.set(element, track);
 
     // Both faces use one fixed-size lens. No width layouts or new SVG maps
     // while crossing labels of different lengths.
     const aim = spring([0, base], ([center, width], [speed]) => {
-      const stretch = Math.min(0.18, Math.abs(speed) / 9000);
+      const stretch = Math.min(0.21, Math.abs(speed) / 7200);
       const w = Math.min(track.width, width * (1 + stretch));
       const left = clamp(center - w / 2, 0, track.width - w);
       element.style.setProperty("--lens-transform",
@@ -244,6 +245,7 @@
       const fits = last && (!nav || last.center + last.width / 2 <= nav.clientWidth + 1);
       element.classList.toggle("glass-track", Boolean(fits));
       track.reset(true);
+      if (press?.track !== track) shape([0, 0], true);
     }
 
     track.select = node => select(track.items.find(item => item.node === node));
@@ -252,7 +254,17 @@
       track.left = element.getBoundingClientRect().left;
       track.grip = item.center - (x - track.left);
       select(item);
+      track.lastX = x;
+      shape([clamp(-track.grip, -24, 48), nav ? 9 : 35], false, 24, 24, 170);
     };
+    track.relax = relax;
+    if (nav) {
+      element.addEventListener("pointermove", event => {
+        if (press || event.pointerType !== "mouse" || reducedMotion.matches) return;
+        const item = track.items.find(item => item.node === event.target);
+        if (item) shape([clamp((event.offsetX - item.width / 2) * 1.2 + 16, -24, 58), 2]);
+      }, { passive: true });
+    }
     track.drag = (x, dx) => {
       // Ease out an off-centre grip. A direct drag has no animation delay.
       const local = x - track.left;
@@ -267,7 +279,12 @@
       const blend = t * t * (3 - 2 * t);
       const width = a.width + (b.width - a.width) * blend + 24 * t * (1 - t);
       if (reducedMotion.matches) select(choice, true);
-      else aim([center, width], true);
+      else {
+        const lag = clamp((x - track.lastX) * 1.8, -24, 46);
+        track.lastX = x;
+        shape([16 + lag, nav ? 9 : 35], false, 24, 24);
+        aim([center, width], true);
+      }
       return choice.node;
     };
 
@@ -281,7 +298,10 @@
       element.addEventListener("pointerover", event => {
         if (event.pointerType === "mouse") preview(event);
       });
-      element.addEventListener("pointerleave", () => track.reset());
+      element.addEventListener("pointerleave", () => {
+        if (press?.track !== track) relax();
+        track.reset();
+      });
       element.addEventListener("focusin", preview);
       element.addEventListener("focusout", () => track.reset());
       window.addEventListener("pageshow", measure);
@@ -308,7 +328,8 @@
     return pulls.get(control);
   }
 
-  function light(element, event, box = element.getBoundingClientRect()) {
+  let hoverTarget, hoverBox;
+  function light(element, event, box) {
     const x = clamp((event.clientX - box.left) / box.width, 0, 1);
     const y = clamp((event.clientY - box.top) / box.height, 0, 1);
     element.style.setProperty("--light-x", x * 100 + "%");
@@ -319,7 +340,11 @@
     if (!press) {
       if (event.pointerType !== "mouse" || reducedMotion.matches) return;
       const hover = event.target.closest?.(BUTTON + ", a.search-result-item");
-      if (hover) light(hover, event);
+      if (hover !== hoverTarget) {
+        hoverTarget = hover;
+        hoverBox = hover?.getBoundingClientRect();
+      }
+      if (hover) light(hover, event, hoverBox);
       return;
     }
     if (event.pointerId !== press.id) return;
@@ -334,11 +359,11 @@
     const distance = Math.hypot(dx, dy);
     if (distance > 9) press.dragged = true;
     if (track) {
-      if (dx || press.dragged) press.choice = track.drag(event.clientX, dx);
+      if (Math.abs(dx) > 3 || press.choice) press.choice = track.drag(event.clientX, dx);
     } else if (!reducedMotion.matches) {
       light(control, event, press.box);
       const gain = 17 / (distance + 36);
-      pullFor(control)([dx * gain, dy * gain, 3.5], false, 72, 28);
+      pullFor(control)([dx * gain, dy * gain, 5], false, 55, 30, event.type === "pointerdown" ? 260 : 0);
     }
   }
 
@@ -349,7 +374,8 @@
     press = null;
     (track?.element || control).classList.remove("glass-held");
     if (event.type !== "pointerup" && control.hasPointerCapture(id)) control.releasePointerCapture(id);
-    if (!track) pulls.get(control)?.([0, 0, 0], false, 16, 22);
+    if (track) track.relax();
+    else pulls.get(control)?.([0, 0, 0], false, 15, 24);
     // Keep the destination lit while a normal link click loads the next page.
     if (track && !dragged && event.type === "pointerup") {
       track.select(control);
@@ -396,6 +422,7 @@
       if (press?.control.contains(event.target)) event.preventDefault();
     });
     document.addEventListener("pointermove", move, { passive: true });
+    document.addEventListener("scroll", () => { hoverTarget = null; }, { capture: true, passive: true });
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
       document.addEventListener(type, finish);
     }
@@ -412,8 +439,7 @@
     initInteractions();
     if (!canRefract) return;
     scan();
-    // The banner slides and their buttons are rendered after the publication data loads.
-    new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("hero-ready", scan, { once: true });
     reducedTransparency.addEventListener("change", () => {
       document.querySelectorAll(SELECTOR).forEach(element => tracked.has(element) && applyLens(element));
     });

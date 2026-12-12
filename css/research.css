@@ -88,7 +88,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-md);
   font-size: 0.9rem;
-  transition: all 0.3s ease;
+  transition: border-color 160ms, box-shadow 160ms;
   height: 40px;
   background: #fff;
   color: var(--color-text);
@@ -118,7 +118,7 @@
   border: 1px solid var(--color-border);
   background: #fff;
   cursor: pointer;
-  transition: background-color 0.3s, border-color 0.3s, color 0.3s;
+  transition: background-color 160ms, border-color 160ms, color 160ms;
   font-size: 0.86rem;
   letter-spacing: 0;
   border-radius: var(--border-radius-md);
@@ -185,7 +185,7 @@
   font-size: 0.9rem;
   width: 200px;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: border-color 160ms, box-shadow 160ms;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.5rem center;
@@ -212,7 +212,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: border-color 160ms, background-color 160ms, transform 160ms;
   font-size: 1.2rem;
 }
 
@@ -245,13 +245,12 @@
   background: var(--color-surface);
   border: 1px solid rgba(226, 226, 226, 0.95);
   border-radius: var(--border-radius-lg);
-  transition: transform var(--transition-medium), box-shadow var(--transition-medium), border-color var(--transition-medium);
+  transition: box-shadow 180ms, border-color 180ms;
   box-shadow: var(--shadow-small);
-  animation: contentFadeUp 0.45s ease both;
 }
 
-.pub-item:hover {
-  transform: translateY(-2px);
+.pub-item:hover,
+.pub-item:focus-within {
   box-shadow: var(--shadow-medium);
   border-color: rgba(0, 0, 0, 0.24);
 }
@@ -371,6 +370,7 @@
 
 .pub-links a.doi:hover {
   border-color: #000;
+  color: #fff;
 }
 
 .btn-link {
@@ -378,7 +378,6 @@
   border-radius: var(--border-radius-md);
   text-decoration: none;
   font-weight: 500;
-  transition: all 0.2s;
 }
 
 .btn-link.demo,
@@ -532,7 +531,7 @@
   border: 1px solid var(--color-border);
   background: #fff;
   cursor: pointer;
-  transition: all 0.3s;
+  transition: background-color 160ms, border-color 160ms, color 160ms, opacity 160ms;
   font-size: 1.2rem;
   border-radius: var(--border-radius-md);
 }
@@ -562,7 +561,7 @@
   justify-content: center;
   cursor: pointer;
   border-radius: 50%;
-  transition: all 0.3s;
+  transition: background-color 160ms, color 160ms;
   font-weight: 500;
   border: 0;
   background: transparent;
@@ -640,11 +639,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.3s ease;
+  transition: background-color 160ms, box-shadow 160ms, opacity 180ms;
   padding: 1rem;
 }
 
-.scroll-btn:hover {
+.scroll-btn:hover:not(:disabled) {
   background: #fff;
   color: var(--color-accent);
   box-shadow: var(--shadow-small);
@@ -699,8 +698,8 @@
   color: inherit;
 }
 
-.collab-item:hover {
-  transform: translateY(-4px);
+.collab-item:hover,
+.collab-item:focus-visible {
   box-shadow: var(--shadow-medium);
   border-color: rgba(0, 0, 0, 0.24);
 }
@@ -712,11 +711,10 @@
   max-width: 72%;
   object-fit: contain;
   margin: 0 auto 1rem;
-  transition: transform 0.3s;
 }
 
-.collab-item:hover img {
-  transform: scale(1.05);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .collab-item:hover { transform: translateY(-2px); }
 }
 
 .collab-info {
@@ -760,7 +758,7 @@
   #sort-select { flex: 1; width: calc(100% - 50px); height: 44px; }
   #sort-direction { width: 44px; height: 44px; }
   .pub-search { width: 100%; }
-  .pub-search input { height: 44px; }
+  .pub-search input, #sort-select { font-size: 1rem; height: 44px; }
   .pub-filters,
   .pub-member-filters {
     width: 100%;
@@ -805,9 +803,10 @@
      2rem gutters no longer fit, shrink the gutters to center it, then the card. */
   .collab-container {
     container-type: inline-size;
+    scroll-snap-type: x mandatory;
     padding-inline: clamp(0px, calc((100% - 332px) / 2), 2rem);
   }
-  .collab-item { width: min(300px, calc(100cqi - 2rem)); min-width: 0; }
+  .collab-item { width: min(300px, calc(100cqi - 2rem)); min-width: 0; scroll-snap-align: center; }
   .section-header h2 { font-size: 2rem; }
 }
 

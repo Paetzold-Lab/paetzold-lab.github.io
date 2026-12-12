@@ -61,8 +61,6 @@
 }
 
 .position-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-medium);
   border-color: rgba(0, 0, 0, 0.24);
 }
 

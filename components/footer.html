@@ -76,7 +76,8 @@
   const backdrop=popup.querySelector('.legal-popup-backdrop');
   let previousFocus=null;
   const show=()=>{
-    previousFocus=document.activeElement;
+    previousFocus=open;
+    popup.querySelector('.legal-popup-content').scrollTop=0;
     popup.removeAttribute('inert');
     popup.classList.add('active');
     popup.setAttribute('aria-hidden','false');
@@ -88,7 +89,7 @@
     popup.classList.remove('active');
     popup.setAttribute('aria-hidden','true');
     document.body.style.overflow='';
-    previousFocus?.focus?.();
+    previousFocus?.focus({preventScroll:true});
     popup.setAttribute('inert','');
     document.dispatchEvent(new CustomEvent('site-modal-change'));
   };

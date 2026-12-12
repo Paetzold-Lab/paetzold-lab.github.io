@@ -2,9 +2,12 @@
     <button type="button" class="blur-bg" tabindex="-1" aria-label="Close search"></button>
     <div class="search-content">
       <div class="search-container">
-        <input type="text" class="search-input" placeholder="Search..." aria-label="Search site">
+        <div class="search-field">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input type="text" class="search-input" autocomplete="off" enterkeyhint="search" placeholder="Search…" aria-label="Search site">
+          <button type="button" class="overlay-close" aria-label="Close search">&times;</button>
+        </div>
         <div class="search-results" aria-live="polite"></div>
       </div>
-      <button type="button" class="overlay-close" aria-label="Close search">&times;</button>
     </div>
   </div>

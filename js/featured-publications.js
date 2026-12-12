@@ -56,13 +56,6 @@ const HERO_TEASERS = {
   auto_6295fd2b61: "Synthetic OCTA data teaches VLMs clinical reasoning."
 };
 
-const LAB_INTRO_SLIDE = {
-  title: "Machine learning for medical imaging, biology, and explainable AI.",
-  summary: "The Paetzold Lab builds interpretable AI systems that connect geometric learning, generative models, multimodal data, and clinical translation.",
-  image: "./images/team/paetzold-lab-group-2026.jpg",
-  image2x: "./images/team/paetzold-lab-group-2026@2x.jpg"
-};
-
 async function getFeaturedPublications() {
   const { publications: pubs, categories } = await loadPublicationData();
   // 1. Explicit featured entries (preferred)
@@ -221,28 +214,32 @@ function ensurePaperZoomModal() {
   return modal;
 }
 
-function openPaperZoom(src, title) {
+function openPaperZoom(frame, title) {
   const modal = ensurePaperZoomModal();
   const img = modal.querySelector(".paper-zoom-image-wrap img");
-  const caption = modal.querySelector(".paper-zoom-caption");
+  const preview = frame.querySelector("img");
   const dialog = modal.querySelector(".paper-zoom-dialog");
-  modal.previousFocus = document.activeElement;
-  if (img) {
-    dialog?.classList.remove("is-wide", "is-tall");
-    img.onload = () => {
-      const ratio = (img.naturalWidth || 1) / (img.naturalHeight || 1);
-      dialog?.classList.toggle("is-wide", ratio >= 0.85);
-      dialog?.classList.toggle("is-tall", ratio < 0.85);
-    };
-    img.src = src || DEFAULT_PUBLICATION_IMAGE;
-    img.alt = title || "Featured research figure";
-  }
-  if (caption) caption.textContent = title || "";
+  const bounds = frame.getBoundingClientRect();
+  modal.previousFocus = frame;
+  // Resolve the layout from the thumbnail before the opening transition.
+  const fit = image => {
+    const wide = image.naturalWidth >= image.naturalHeight * 0.85;
+    dialog.classList.toggle("is-wide", wide);
+  };
+  fit(preview);
+  dialog.style.transformOrigin = ((bounds.left + bounds.width / 2) / innerWidth * 100) + "% " +
+    ((bounds.top + bounds.height / 2) / innerHeight * 100) + "%";
+  img.onload = () => fit(img);
+  img.sizes = "min(92vw, 1040px)";
+  img.srcset = preview.srcset;
+  img.src = preview.src;
+  img.alt = preview.alt || title;
+  modal.querySelector(".paper-zoom-caption").textContent = title;
   modal.classList.add("is-open");
   modal.removeAttribute("inert");
   modal.setAttribute("aria-hidden", "false");
   document.body.classList.add("paper-zoom-open");
-  modal.querySelector(".paper-zoom-close")?.focus();
+  modal.querySelector(".paper-zoom-close")?.focus({ preventScroll: true });
   document.dispatchEvent(new CustomEvent("site-modal-change"));
 }
 
@@ -252,7 +249,7 @@ function closePaperZoom() {
   modal.classList.remove("is-open");
   modal.setAttribute("aria-hidden", "true");
   document.body.classList.remove("paper-zoom-open");
-  modal.previousFocus?.focus?.();
+  modal.previousFocus?.focus({ preventScroll: true });
   modal.setAttribute("inert", "");
   document.dispatchEvent(new CustomEvent("site-modal-change"));
 }
@@ -265,7 +262,7 @@ function bindPaperCollageZoom(scope = document) {
     if (!frame || !scope.contains(frame)) return;
     event.preventDefault();
     event.stopPropagation();
-    openPaperZoom(frame.dataset.zoomSrc, frame.dataset.zoomTitle);
+    openPaperZoom(frame, frame.dataset.zoomTitle);
   });
   if (scope.dataset) scope.dataset.collageZoomBound = "true";
 }
@@ -278,32 +275,6 @@ function renderHeroPublications(pubs) {
   const heroPubs = selectHeroPublications(pubs);
   if (!heroPubs.length) return;
 
-  const labIntroSlide = `
-      <div class="carousel-slide paper-slide lab-intro-slide active" aria-hidden="false">
-        <div class="paper-bg lab-intro-bg">
-          <figure class="lab-intro-photo">
-            <img
-              src="${escapeHTML(versionedImage(LAB_INTRO_SLIDE.image))}"
-              srcset="${escapeHTML(versionedImage(LAB_INTRO_SLIDE.image))} 1200w, ${escapeHTML(versionedImage(LAB_INTRO_SLIDE.image2x))} 2400w"
-              sizes="(max-width: 768px) 92vw, 720px"
-              alt="Paetzold Lab group photo"
-              loading="eager"
-              fetchpriority="high"
-              decoding="async"
-              width="1200"
-              height="675">
-          </figure>
-        </div>
-        <div class="slide-content paper-slide-content lab-intro-content">
-          <h2>${escapeHTML(LAB_INTRO_SLIDE.title)}</h2>
-          <p class="hero-paper-summary">${escapeHTML(LAB_INTRO_SLIDE.summary)}</p>
-          <div class="lab-intro-actions">
-            <a href="research.html" class="hero-btn">Explore research</a>
-            <a href="team.html" class="hero-btn secondary">Meet the team</a>
-          </div>
-        </div>
-      </div>`;
-
   const paperSlides = heroPubs.map((pub, index) => {
     const categories = visibleCategories(pub, 2);
     const summary = heroTeaser(pub);
@@ -315,7 +286,7 @@ function renderHeroPublications(pubs) {
         <div class="paper-bg">
           <div class="paper-collage" data-paper-id="${escapeHTML(pub.id || "")}" data-image-count="${collageItems.length}" aria-label="Featured research image collage for ${escapeHTML(pub.title || "paper")}">
             ${collageItems.map((item, imageIndex) => `
-              <button type="button" class="paper-collage-frame ${item.className}" style="--paper-image-position:${escapeHTML(item.position)}" data-zoom-src="${escapeHTML(item.src)}" data-zoom-title="${escapeHTML(item.title)}" aria-label="Preview ${escapeHTML(item.ariaLabel)}">
+              <button type="button" class="paper-collage-frame ${item.className}" style="--paper-image-position:${escapeHTML(item.position)}" data-zoom-title="${escapeHTML(item.title)}" aria-label="Preview ${escapeHTML(item.ariaLabel)}">
                 <img src="${escapeHTML(item.src)}" alt="" ${heroImageAttrs(index + 1, imageIndex)} onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';">
               </button>`).join("")}
           </div>
@@ -337,7 +308,8 @@ function renderHeroPublications(pubs) {
       </div>`;
   }).join("");
 
-  wrap.innerHTML = labIntroSlide + paperSlides;
+  // Keep the painted group photo and any focus on its links while data loads.
+  wrap.insertAdjacentHTML("beforeend", paperSlides);
 
   const indicatorLabels = ["Paetzold Lab overview", ...heroPubs.map(pub => pub.title || "paper")];
   if (indicators) indicators.innerHTML = indicatorLabels
@@ -346,6 +318,7 @@ function renderHeroPublications(pubs) {
 
   window.initializeCarousel?.();
   bindPaperCollageZoom(wrap);
+  document.dispatchEvent(new CustomEvent("hero-ready"));
 }
 
 function scrollSetup(c, l, r) {
@@ -353,6 +326,10 @@ function scrollSetup(c, l, r) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  document.querySelector(".cards-scroll-wrapper")?.addEventListener("click", event => {
+    const card = event.target.closest(".small-card");
+    if (card) openPaperZoom(card, card.querySelector(".card-year").textContent);
+  });
   const wrap = document.querySelector(".pub-featured");
   const left = document.getElementById("pub-left");
   const right = document.getElementById("pub-right");
