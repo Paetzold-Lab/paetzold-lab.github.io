@@ -405,7 +405,14 @@
       });
       element.addEventListener("focusout", () => track.reset());
       window.addEventListener("pageshow", measure);
-      window.addEventListener("resize", measure);
+      // The Safari address bar changes viewport height throughout a scroll.
+      // Recalculate horizontal label positions only on a width change.
+      let viewportWidth = innerWidth;
+      window.addEventListener("resize", () => {
+        if (innerWidth === viewportWidth) return;
+        viewportWidth = innerWidth;
+        measure();
+      });
     } else {
       new MutationObserver(records => {
         if (records.some(record => record.type === "childList")) measure();
@@ -435,18 +442,26 @@
         draw();
       });
       const radius = 16;
-      let originX, originY;
+      let originX, originY, startX, startY;
       pulls.set(control, {
         grab() {
           // Re-grabbing a returning button should catch it where it is.
+          offset([x, y], true);
           originX = x;
           originY = y;
+          // Undo the resistance curve before adding new displacement.
+          // This keeps the grab continuous even near the elastic limit.
+          const ratio = Math.min(.9999, Math.hypot(x, y) / radius);
+          const inverse = ratio ? Math.atanh(ratio) / ratio : 1;
+          startX = x * inverse;
+          startY = y * inverse;
           depth([4], false, 34, 22, 150);
         },
         move(dx, dy, event, box) {
-          const distance = Math.hypot(dx, dy);
+          const u = startX + dx, v = startY + dy;
+          const distance = Math.hypot(u, v);
           const gain = distance ? radius * Math.tanh(distance / radius) / distance : 1;
-          offset([(originX + dx) * gain, (originY + dy) * gain], true);
+          offset([u * gain, v * gain], true);
           light(control, event, box, x - originX, y - originY);
         },
         release(vx, vy) {
@@ -489,7 +504,16 @@
     const dx = event.clientX - x;
     const dy = event.clientY - y;
     if (event.type === "pointermove") press.velocity.move(event);
-    if (Math.hypot(dx, dy) > 9) press.dragged = true;
+    if (track && press.touch && !press.axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      press.axis = Math.abs(dx) > Math.abs(dy) * 1.12 ? "x" : "y";
+    }
+    if (press.axis === "y") {
+      press.dragged = true;
+      press.choice = null;
+      return;
+    }
+    if (press.axis === "x" || Math.hypot(dx, dy) > 9) press.dragged = true;
     if (track) press.choice = track.drag(event.clientX, dy);
     else if (press.box && !reducedMotion.matches) {
       pullFor(control).move(dx, dy, event, press.box);
@@ -498,9 +522,10 @@
 
   function finish(event) {
     if (!press || (event.pointerId != null && event.pointerId !== press.id)) return;
+    if (event.type === "lostpointercapture" && event.target !== press.control) return;
     const released = event.type === "pointerup";
     if (released) move(event);
-    const { control, track, choice, dragged, id, velocity, previousFocus } = press;
+    const { control, track, choice, dragged, id, velocity, previousFocus, touch } = press;
     const [vx, vy] = released ? velocity.release(event) : [0, 0];
     press = null;
     hoverTarget = null;
@@ -518,7 +543,7 @@
       const rect = track.element.getBoundingClientRect();
       if (event.clientX >= rect.left && event.clientX <= rect.right &&
           event.clientY >= rect.top - 10 && event.clientY <= rect.bottom + 10) {
-        choice.focus({ preventScroll: true });
+        if (!touch) choice.focus({ preventScroll: true });
         track.select(choice, vx);
         choice.click();
         return;
@@ -537,14 +562,20 @@
     document.addEventListener("header-loaded", () => initTrack(document.querySelector(".top-nav ul")));
     initTrack(document.querySelector(".carousel-indicators"));
     document.addEventListener("pointerdown", event => {
-      if (!event.isTrusted || !event.isPrimary || event.button !== 0 || press) return;
+      if (!event.isTrusted) return;
+      if (press?.touch && !event.isPrimary && event.pointerType === "touch") {
+        finish({ type: "pinch" });
+        return;
+      }
+      if (!event.isPrimary || event.button !== 0 || press) return;
       cancelClick = null;
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const control = event.target.closest?.(BUTTON + ", " + ITEM + ", .glass-track");
       if (!control || control.matches(":disabled")) return;
       const track = tracks.get(control.closest(".glass-track"));
       if (!track && control.matches(ITEM)) return;
-      press = { control, track, id: event.pointerId, x: event.clientX, y: event.clientY,
+      press = { control, track, id: event.pointerId, touch: event.pointerType === "touch",
+        x: event.clientX, y: event.clientY,
         velocity: pointerVelocity(event), previousFocus: document.activeElement };
       control.setPointerCapture(event.pointerId);
       if (track) press.choice = track.grab(event.clientX);
@@ -567,6 +598,10 @@
       if (event.key === "Escape") finish(event);
     });
     window.addEventListener("blur", finish);
+    window.addEventListener("pagehide", finish);
+    document.addEventListener("visibilitychange", event => {
+      if (document.hidden) finish(event);
+    });
     document.addEventListener("click", event => {
       if (!event.detail || !cancelClick?.contains(event.target)) return;
       cancelClick = null;

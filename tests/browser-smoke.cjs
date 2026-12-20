@@ -401,7 +401,9 @@ const server = http.createServer(async (req, res) => {
       await page.waitForFunction(i => {
         const slide = document.querySelectorAll('.carousel-slide')[i];
         const banner = document.querySelector('.hero-carousel');
+        // A spring may cross its final coordinate before it comes to rest.
         return slide.classList.contains('active') &&
+          !slide.parentElement.getAnimations().length &&
           Math.abs(slide.getBoundingClientRect().left - banner.getBoundingClientRect().left) < 1;
       }, index, { timeout: 2500 });
       assert.equal(await dots.nth(index).getAttribute('aria-current'), 'true');
@@ -489,6 +491,82 @@ const server = http.createServer(async (req, res) => {
 
     assert.deepEqual(errors, [], 'unexpected browser errors');
     await context.close();
+
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'no-preference'
+    });
+    await phone.route('**/*', route => new URL(route.request().url()).origin === origin
+      ? route.continue() : route.fulfill({ status: 200, body: '' }));
+    const mobile = await phone.newPage();
+    mobile.on('pageerror', error => errors.push(error.message));
+    const input = await phone.newCDPSession(mobile);
+    const touch = (type, x, y) => input.send('Input.dispatchTouchEvent', {
+      type: 'touch' + type, touchPoints: x === undefined ? [] : [{ x, y }]
+    });
+    await mobile.goto(`${origin}/index.html`);
+    await mobile.waitForSelector('.pub-card');
+    await mobile.locator('.dot').nth(1).tap();
+    assert.equal(await mobile.locator('#carousel-wrapper').getAttribute('aria-live'), 'off',
+      'a touch-only hover must not leave autoplay paused');
+
+    // Freeze a transition, catch the moving banner and reverse past the loop seam.
+    await mobile.reload();
+    await mobile.waitForSelector('.pub-card');
+    await mobile.evaluate(() => {
+      document.querySelectorAll('.dot')[1].click();
+      const slide = document.querySelector('#carousel-wrapper').getAnimations()[0];
+      slide.pause();
+      slide.currentTime = 30;
+    });
+    await touch('Start', 85, 190);
+    await touch('Move', 290, 190);
+    await mobile.waitForSelector('.is-panning');
+    await touch('End');
+    assert.ok(await mobile.evaluate(() => {
+      const slides = document.querySelectorAll('.carousel-slide');
+      return slides[6].classList.contains('active') && slides[1].getBoundingClientRect().left >= innerWidth - 1 &&
+        !slides[1].getAnimations().length;
+    }), 'a reversed drag cannot flash the old destination');
+    await mobile.waitForFunction(() => !document.querySelector('#carousel-wrapper').getAnimations().length);
+    const item = await center(mobile.locator('#nav-research'));
+    await touch('Start', item.x, item.y);
+    await touch('Move', item.x + 1, item.y - 12);
+    await touch('End');
+    await mobile.waitForTimeout(200);
+    assert.equal(mobile.url(), `${origin}/index.html`, 'short vertical scroll does not follow a link');
+
+    await mobile.locator('.small-card').first().tap();
+    const preview = mobile.locator('.paper-zoom-image-wrap');
+    await preview.waitFor();
+    await mobile.waitForFunction(() => !document.querySelector('.paper-zoom-dialog').getAnimations().length);
+    const image = await center(preview);
+    await touch('Start', image.x, image.y);
+    await touch('Move', image.x, image.y + 54);
+    await mobile.waitForFunction(y => {
+      const box = document.querySelector('.paper-zoom-image-wrap').getBoundingClientRect();
+      return Math.abs(box.y + box.height / 2 - y) < 1;
+    }, image.y + 54);
+    await touch('Cancel');
+    await mobile.waitForFunction(() => !document.querySelector('.paper-zoom-dialog').getAnimations().length);
+    assert.ok(Math.abs((await center(preview)).y - image.y) < 1, 'cancelled preview settles back in place');
+    await touch('Start', image.x, image.y);
+    await touch('Move', image.x, image.y + 168);
+    await touch('End');
+    await mobile.locator('.paper-zoom-modal.is-open').waitFor({ state: 'hidden' });
+    assert.ok(await mobile.evaluate(() => document.activeElement.matches('.small-card')));
+
+    await mobile.goto(`${origin}/research.html`);
+    await mobile.waitForSelector('.pub-item');
+    const row = mobile.locator('.pub-filters');
+    const offset = await row.evaluate(el => { el.scrollLeft = 545; return el.scrollLeft; });
+    assert.ok(offset > 0);
+    await mobile.setViewportSize({ width: 390, height: 680 });
+    await mobile.locator('.pub-search input').fill('MRI');
+    await mobile.waitForURL(/q=MRI/);
+    assert.equal(await row.evaluate(el => el.scrollLeft), offset, 'keyboard and search preserve horizontal position');
+    assert.deepEqual(errors, []);
+    await phone.close();
+    console.log('PASS: mobile touch handoff, scroll intent, preview pull and keyboard resize');
 
     for (const width of [1440, 390]) {
       const autoplayContext = await browser.newContext({ reducedMotion: 'no-preference', viewport: { width, height: 1000 } });

@@ -726,6 +726,9 @@
   overflow: hidden;
 }
 
+@media (max-width: 768px), (pointer: coarse) {
+  .pub-search input, #sort-select { font-size: max(16px, 1rem); }
+}
 @media (max-width: 768px) {
   .publications-head {
     grid-template-columns: 1fr;
@@ -743,7 +746,6 @@
   .pub-update-meta { font-size: .8rem; text-wrap: balance; }
   .pub-filters.has-earlier, .pub-member-filters.has-earlier { --fade-start: 24px; }
   .pub-filters.has-more, .pub-member-filters.has-more { --fade-end: 24px; }
-  .pub-search input, #sort-select { font-size: 1rem; }
   .pub-filters,
   .pub-member-filters {
     width: 100%;
@@ -754,7 +756,7 @@
     mask-image: linear-gradient(to right, transparent, #000 var(--fade-start, 0px),
       #000 calc(100% - var(--fade-end, 0px)), transparent);
     scroll-padding-inline: 14px;
-    scroll-snap-type: x proximity;
+    touch-action: manipulation;
     scrollbar-width: none;
   }
   .pub-filters::-webkit-scrollbar,
@@ -762,13 +764,10 @@
   .pub-filters button,
   .pub-member-filters button {
     flex: 0 0 auto;
-    scroll-snap-align: start;
     padding-inline: 13px;
   }
-  .pub-member-filters button[data-member=""] { scroll-snap-align: none; }
   :is(.pub-filters, .pub-member-filters):has(:focus-visible) { mask-image: none; }
   .member-filter-label {
-    scroll-snap-align: start;
     flex: 0 0 auto;
     align-self: center;
     width: auto;

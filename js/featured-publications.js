@@ -157,6 +157,92 @@ function heroCollageItems(pub) {
   });
 }
 
+// Only pull on the image. Captions keep native scrolling, and a second
+// finger hands the gesture back to Safari for pinch zoom.
+function bindPreviewPull(modal) {
+  const surface = modal.querySelector(".paper-zoom-image-wrap");
+  const dialog = modal.querySelector(".paper-zoom-dialog");
+  const backdrop = modal.querySelector(".paper-zoom-backdrop");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let drag, motion, shade;
+
+  function reset() {
+    drag = null;
+    motion?.cancel();
+    shade?.cancel();
+    motion = shade = null;
+    dialog.style.translate = "";
+    backdrop.style.opacity = "";
+  }
+
+  function zoomChanged() {
+    const zoomed = window.visualViewport?.scale > 1.01;
+    surface.classList.toggle("can-pull", !zoomed);
+    if (zoomed) reset();
+  }
+
+  window.visualViewport?.addEventListener("resize", zoomChanged, { passive: true });
+  zoomChanged();
+  modal.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch") return;
+    if (!event.isPrimary) return reset();
+    if (!surface.contains(event.target) || !surface.classList.contains("can-pull")) return;
+    const start = motion ? parseFloat(getComputedStyle(dialog).translate.split(" ")[1]) || 0 : 0;
+    reset();
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, start,
+      offset: start, threshold: Math.min(128, innerHeight * .17), velocity: pointerVelocity(event) };
+    if (start) dialog.style.translate = `0 ${start}px`;
+    surface.setPointerCapture(event.pointerId);
+  }, { passive: true });
+
+  function move(event) {
+    const dy = event.clientY - drag.y;
+    if (!drag.active && dy > 5 && dy > Math.abs(event.clientX - drag.x)) drag.active = true;
+    if (event.type === "pointermove") drag.velocity.move(event);
+    if (!drag.active) return;
+    drag.offset = Math.max(0, drag.start + dy);
+    if (!reduced.matches) dialog.style.translate = `0 ${drag.offset}px`;
+    backdrop.style.opacity = String(1 - .55 * Math.min(1, drag.offset / drag.threshold));
+  }
+
+  surface.addEventListener("pointermove", event => {
+    if (event.pointerId === drag?.id) move(event);
+  }, { passive: true });
+
+  function finish(event) {
+    if (event.target !== surface && event.type === "lostpointercapture") return;
+    if (event.pointerId !== drag?.id) return;
+    const up = event.type === "pointerup";
+    if (up) move(event);
+    const { active, velocity, offset, threshold } = drag;
+    const speed = up ? velocity.release(event)[1] : 0;
+    drag = null;
+    const dismiss = up && active && offset > 24 && offset + speed * .12 > threshold;
+    const opacity = backdrop.style.opacity;
+    dialog.style.translate = "";
+    backdrop.style.opacity = "";
+    if (dismiss) closePaperZoom();
+    if (!offset || reduced.matches) return;
+    if (dismiss) {
+      // Keep travelling while the preview fades. Never snap back on close.
+      const end = offset + Math.max(48, Math.min(220, speed * .12));
+      motion = dialog.animate([{ translate: `0 ${offset}px` }, { translate: `0 ${end}px` }],
+        { duration: 180, easing: "ease-out" });
+      shade = backdrop.animate([{ opacity }, { opacity: 0 }], { duration: 180 });
+    } else {
+      motion = releaseSpring(dialog, offset, Math.max(-900, Math.min(900, speed)),
+        y => ({ translate: `0 ${y}px` }));
+      shade = backdrop.animate([{ opacity: opacity || 1 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+    }
+    motion.onfinish = () => { motion = null; };
+  }
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) surface.addEventListener(type, finish);
+  window.addEventListener("pagehide", reset);
+  window.addEventListener("blur", reset);
+  reduced.addEventListener("change", reset);
+  return reset;
+}
+
 function ensurePaperZoomModal() {
   let modal = document.getElementById("paper-zoom-modal");
   if (!modal) {
@@ -175,6 +261,7 @@ function ensurePaperZoomModal() {
         <p class="paper-zoom-caption" id="paper-zoom-title"></p>
       </div>`;
     document.body.appendChild(modal);
+    modal.resetPull = bindPreviewPull(modal);
   }
 
   if (!modal.dataset.bound) {
@@ -207,6 +294,7 @@ function ensurePaperZoomModal() {
 
 function openPaperZoom(frame, title) {
   const modal = ensurePaperZoomModal();
+  modal.resetPull?.();
   const img = modal.querySelector(".paper-zoom-image-wrap img");
   const preview = frame.querySelector("img");
   const dialog = modal.querySelector(".paper-zoom-dialog");
@@ -242,6 +330,7 @@ function openPaperZoom(frame, title) {
 function closePaperZoom() {
   const modal = document.getElementById("paper-zoom-modal");
   if (!modal) return;
+  modal.resetPull?.();
   modal.classList.remove("is-open");
   document.body.classList.remove("paper-zoom-open");
   modal.previousFocus?.focus({ preventScroll: true });

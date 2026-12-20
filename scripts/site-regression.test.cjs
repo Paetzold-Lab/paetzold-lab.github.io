@@ -168,6 +168,29 @@ test('pointer velocity is consistent across sampling rates and forgets a stopped
   }
 });
 
+test('batched pointer samples retain reversals and a stale lift cannot relaunch a drag', () => {
+  const ctx = context();
+  const sample = (timeStamp, clientX) => ({ timeStamp, clientX, clientY: 0 });
+  const samples = [sample(8, 12), sample(16, 24), sample(24, 30), sample(32, 22)];
+  const batched = ctx.pointerVelocity(sample(0, 0));
+  const single = ctx.pointerVelocity(sample(0, 0));
+  for (const point of samples) single.move(point);
+  batched.move({ ...samples.at(-1), getCoalescedEvents: () => samples });
+  assert.equal(batched.release(samples.at(-1))[0], single.release(samples.at(-1))[0]);
+  assert.ok(batched.release(sample(40, 10))[0] < 0);
+  assert.ok(Math.abs(batched.release(sample(350, 12))[0]) < 1);
+});
+
+test('release spring starts at the caught position, follows the lift and returns exactly home', () => {
+  const ctx = context();
+  const element = { animate: frames => frames };
+  const frames = ctx.releaseSpring(element, 100, 800, x => x);
+  assert.equal(frames[0], 100);
+  assert.ok(frames[1] > 100);
+  assert.ok(Math.min(...frames) < 0 && Math.min(...frames) > -2);
+  assert.equal(frames.at(-1), 0);
+});
+
 function carouselContext() {
   class Element extends EventTarget {
     constructor() { super(); this.attrs = {}; this.style = {}; this.hidden = false; this.classList = { toggle() {} }; }

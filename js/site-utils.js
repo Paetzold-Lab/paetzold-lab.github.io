@@ -2,7 +2,7 @@
    Loaded first (classic script, defer) so components.js, main.js,
    featured-publications.js and the publications module can all reuse them. */
 
-const SITE_VERSION = "20261220a";
+const SITE_VERSION = "20261220b";
 
 const SITE_SCRIPT_URL = document.currentScript?.src
   ? new URL(document.currentScript.src, document.baseURI)
@@ -38,25 +38,52 @@ window.PaetzoldSite = {
 function pointerVelocity(event) {
   let x = event.clientX, y = event.clientY, time = event.timeStamp;
   let vx = 0, vy = 0;
+  function sample(point) {
+    if (point.timeStamp < time) return;
+    const dt = Math.max(1, point.timeStamp - time);
+    const retain = Math.exp(-dt / 24);
+    const blend = (v, delta) => {
+      const previous = v * delta < 0 ? 0 : v;
+      return previous * retain + (1 - retain) * delta * 1000 / dt;
+    };
+    vx = blend(vx, point.clientX - x);
+    vy = blend(vy, point.clientY - y);
+    x = point.clientX;
+    y = point.clientY;
+    time = point.timeStamp;
+  }
   return {
     move(event) {
-      const dt = Math.max(1, event.timeStamp - time);
-      const retain = Math.exp(-dt / 24);
-      const blend = (v, delta) => {
-        const previous = v * delta < 0 ? 0 : v;
-        return previous * retain + (1 - retain) * delta * 1000 / dt;
-      };
-      vx = blend(vx, event.clientX - x);
-      vy = blend(vy, event.clientY - y);
-      x = event.clientX;
-      y = event.clientY;
-      time = event.timeStamp;
+      // Use all available touch samples for momentum, but only the latest
+      // position for painting. Do not count the last sample twice.
+      const points = event.getCoalescedEvents?.();
+      if (points?.length) {
+        for (const point of points) sample(point);
+      }
+      if (!points?.length || event.clientX !== x || event.clientY !== y) sample(event);
     },
     release(event) {
+      // A delayed lift after holding still must not create a new flick.
+      const elapsed = event.timeStamp - time;
+      if (elapsed > 0 && elapsed <= 40 && (event.clientX !== x || event.clientY !== y)) sample(event);
       const decay = Math.exp(-Math.max(0, event.timeStamp - time - 12) / 36);
       return [vx * decay, vy * decay];
     }
   };
+}
+
+// Preserve lift velocity, then let the compositor interpolate a damped
+// return to zero. An 8 ms sample interval also covers high-refresh screens.
+function releaseSpring(element, distance, velocity, frame, frequency = 11) {
+  const damping = 18;
+  const b = (velocity + damping * distance) / frequency;
+  const frames = Array.from({ length: 65 }, (_, i) => {
+    const t = i * .008;
+    const offset = Math.exp(-damping * t) *
+      (distance * Math.cos(frequency * t) + b * Math.sin(frequency * t));
+    return frame(i === 64 ? 0 : offset);
+  });
+  return element.animate(frames, { duration: 512, easing: "linear" });
 }
 
 /* --- text --- */

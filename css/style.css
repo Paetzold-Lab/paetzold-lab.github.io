@@ -296,7 +296,7 @@ img {
   transition: opacity 180ms, visibility 0s 180ms;
   overscroll-behavior: contain;
   overflow-y: auto;
-  scroll-padding-top: 5.5rem;
+  scroll-padding-block: 5.5rem max(1rem, env(safe-area-inset-bottom));
 }
 
 .overlay.active {
@@ -751,7 +751,10 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
     linear-gradient(135deg, #ffffff 0%, #f4f4f4 100%);
 }
 
+.paper-zoom-image-wrap.can-pull { touch-action: pan-x pinch-zoom; }
+.paper-zoom-caption { overscroll-behavior: contain; }
 .paper-zoom-image-wrap img {
+  -webkit-user-drag: none;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
@@ -2478,7 +2481,19 @@ button:disabled { cursor: default; opacity: 0.45; }
 .small-cards-row .section-header h2 { margin: 0; }
 .small-cards-row .section-header h2::after { left: 0; transform: none; }
 .gallery-controls { display: flex; gap: 0.5rem; }
-.cards-scroll-wrapper.is-static { overscroll-behavior-x: contain; scrollbar-width: none; }
+.cards-scroll-wrapper.is-static { scrollbar-width: none; }
+@media (pointer: coarse) {
+  /* Let the browser handle momentum, edge swipes and pinch zoom. */
+  .pub-featured, .cards-scroll-wrapper, .collab-container { touch-action: manipulation; }
+  .pub-featured { scroll-padding-inline: .2rem; }
+  .cards-scroll-wrapper.is-static .small-card:last-child { margin-inline-end: 0; }
+  .hero-carousel img, .small-card img, .collab-item img, .pub-card img {
+    -webkit-user-drag: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .form-group, .pub-search { scroll-margin-top: calc(var(--header-height) + 20px); }
+}
 .cards-scroll-wrapper:focus-visible { outline: 2px solid #111; outline-offset: -2px; }
 .not-found { max-width: 760px; margin: 0 auto; padding: calc(var(--header-height) + 4rem) 1.5rem 4rem; }
 .not-found p { margin-bottom: 1.5rem; }

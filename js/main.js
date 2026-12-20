@@ -119,8 +119,20 @@ function initializeSearch() {
   button.hidden = !input || !results;
   if (button.hidden || button.dataset.searchReady) return;
   button.dataset.searchReady = "true";
+  // On iOS the keyboard shrinks the visual viewport without resizing the
+  // layout viewport. Keep the last result reachable without disabling zoom.
+  const viewport = window.visualViewport;
+  function fitSearch() {
+    if (!overlay.classList.contains("active")) return;
+    const inset = viewport && viewport.scale === 1 && viewport.height < innerHeight - 1;
+    overlay.style.top = inset ? viewport.offsetTop + "px" : "";
+    overlay.style.height = inset ? viewport.height + "px" : "";
+  }
+  viewport?.addEventListener("resize", fitSearch, { passive: true });
+  viewport?.addEventListener("scroll", fitSearch, { passive: true });
   button.addEventListener("click", () => {
     openOverlay(overlay, button);
+    fitSearch();
     input.focus({ preventScroll: true });
     getSearchIndex().catch(() => {});
   });
@@ -351,30 +363,29 @@ function initializeCarousel() {
     return -matrix.m41 / wrap.getBoundingClientRect().width;
   }
 
-  // Sample a critically damped spring with the actual release velocity.
-  // Percentage transforms keep the compositor animation valid through resize.
+  // Percentage transforms keep the animation valid through a resize.
   function settle(from, velocity) {
     const d = from - idx;
     if (!wrap.animate || Math.abs(d) < .0001 || reduced.matches) return;
-    const rate = 19;
-    const v = Math.max(-6, Math.min(6, velocity));
-    const frames = Array.from({ length: 33 }, (_, i) => {
-      const t = i * .016;
-      const offset = (d + (v + rate * d) * t) * Math.exp(-rate * t);
-      return { transform: transform(i === 32 ? idx : idx + offset) };
-    });
     arrange((idx + from) / 2);
-    motion = wrap.animate(frames, { duration: 512, easing: "linear" });
+    // A fast reversal just short of home should not fling the next paper into view.
+    const limit = Math.min(6, Math.abs(d) * 30);
+    // Limit overshoot in physical space on wide banners, where even a
+    // small fraction of a page can reveal a strip of the adjacent slide.
+    const frequency = wrap.clientWidth > 768 ? 8 : 11;
+    motion = releaseSpring(wrap, d, Math.max(-limit, Math.min(limit, velocity)),
+      offset => ({ transform: transform(idx + offset) }), frequency);
     motion.onfinish = clearMotion;
   }
 
-  const update = (index, from = currentPosition(), velocity = 0) => {
+  const update = (index, from = currentPosition(), velocity = 0, jump = false) => {
     const previous = idx;
     idx = (index + slides.length) % slides.length;
     clearMotion();
     wrap.style.transform = transform(idx);
-    // Skip intervening papers when scrubbing to a distant indicator.
-    if (Math.abs(index - previous) > 1 || Math.abs(from - index) > 2.5) {
+    // Only a direct jump between distant dots needs a fade. When a swipe
+    // reverses an unfinished transition, the old target may be offscreen.
+    if (jump) {
       if (!reduced.matches) {
         const offset = transform(previous - idx);
         fade = slides[previous].animate?.([
@@ -398,6 +409,7 @@ function initializeCarousel() {
       dot.setAttribute("aria-current", String(i === idx));
     });
   };
+  const canHover = window.matchMedia("(hover: hover)");
   const sync = () => {
     stop();
     const paused = wrap.carouselPaused || reduced.matches;
@@ -406,14 +418,22 @@ function initializeCarousel() {
       pause.textContent = paused ? "Play slideshow" : "Pause slideshow";
       pause.setAttribute("aria-label", paused ? "Play slideshow" : "Pause slideshow");
     }
+    // Safari can keep :hover after a tap. Pause for a real mouse or
+    // keyboard focus without treating a finger lift as a lingering hover.
+    const hovering = canHover.matches && carousel.matches(":hover");
+    const focused = carousel.contains(document.activeElement) &&
+      document.activeElement.matches?.(":focus-visible") !== false;
     const active = !gesture && controlPointer == null && !paused && slides.length > 1 && !document.hidden &&
-      !carousel.matches(":hover") && !carousel.contains(document.activeElement) &&
+      !hovering && !focused &&
       !document.querySelector(".overlay.active, .paper-zoom-modal.is-open, .legal-popup.active");
     wrap.setAttribute("aria-live", active ? "off" : "polite");
     if (active) timer = setInterval(() => update(idx + 1), 8000);
   };
-  const goTo = index => { if (!gesture) update(index); sync(); };
-  dots.forEach((dot, i) => dot.addEventListener("click", () => goTo(i), { signal }));
+  const goTo = (index, jump = false) => {
+    if (!gesture) update(index, currentPosition(), 0, jump);
+    sync();
+  };
+  dots.forEach((dot, i) => dot.addEventListener("click", () => goTo(i, Math.abs(i - idx) > 1), { signal }));
   prev?.addEventListener("click", () => goTo(idx - 1), { signal });
   next?.addEventListener("click", () => goTo(idx + 1), { signal });
   [prev, next].forEach(button => { if (button) button.hidden = slides.length < 2; });
@@ -425,10 +445,18 @@ function initializeCarousel() {
   carousel.addEventListener("mouseleave", sync, { signal });
   carousel.addEventListener("focusin", sync, { signal });
   carousel.addEventListener("focusout", () => queueMicrotask(sync), { signal });
-  document.addEventListener("visibilitychange", sync, { signal });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancel();
+    sync();
+  }, { signal });
+  window.addEventListener?.("pagehide", () => { cancel(); stop(); }, { signal });
+  window.addEventListener?.("pageshow", sync, { signal });
+  window.addEventListener?.("resize", () => {
+    if (gesture && Math.abs(wrap.getBoundingClientRect().width - gesture.width) > 1) cancel();
+  }, { signal });
   document.addEventListener("site-modal-change", sync, { signal });
   reduced.addEventListener("change", () => {
-    if (reduced.matches) clearMotion();
+    if (reduced.matches) { cancel(); clearMotion(); }
     sync();
   }, { signal });
   carousel.addEventListener("keydown", event => {
@@ -443,7 +471,7 @@ function initializeCarousel() {
     if (gesture) event.preventDefault();
   }, { signal });
   carousel.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0 || gesture || slides.length < 2) return;
+    if (!event.isPrimary || event.button !== 0 || gesture || controlPointer != null || slides.length < 2) return;
     suppressClick = false;
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     stop();
@@ -461,14 +489,23 @@ function initializeCarousel() {
       wrap.style.transform = transform(start);
     }
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY,
-      start, width, position: start, velocity: pointerVelocity(event) };
+      start, width, position: start, touch: event.pointerType === "touch", velocity: pointerVelocity(event) };
   }, { signal });
 
   function pan(event) {
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
     if (!gesture.panning) {
-      if (Math.abs(dx) <= Math.max(5, Math.abs(dy) * 1.15)) return;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
+      // Lock the first clear direction. Don't turn a vertical scroll into a
+      // page change when the finger curves just before Safari takes over.
+      if (Math.abs(dx) <= Math.abs(dy) * 1.12) {
+        if (gesture.touch && Math.abs(dy) >= 8) {
+          suppressClick = true;
+          cancel(event);
+        }
+        return;
+      }
       gesture.panning = true;
       suppressClick = true;
       fade?.cancel();
@@ -502,6 +539,7 @@ function initializeCarousel() {
     }
     if (!gesture || gesture.id !== event.pointerId) return;
     pan(event);
+    if (!gesture) return;
     const { panning, position, start, width, velocity } = gesture;
     release();
     if (!panning && start === idx) return sync();
@@ -528,6 +566,12 @@ function initializeCarousel() {
     }
     sync();
   }
+  document.addEventListener("pointerdown", event => {
+    if (!event.isPrimary && event.pointerType === "touch" && (gesture || controlPointer != null)) {
+      suppressClick = true;
+      cancel();
+    }
+  }, { signal, passive: true });
   document.addEventListener("pointercancel", cancel, { signal });
   carousel.addEventListener("lostpointercapture", event => {
     if ((event.target === carousel && gesture?.panning) || event.pointerId === controlPointer) cancel(event);

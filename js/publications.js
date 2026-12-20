@@ -102,7 +102,7 @@ function clearPublicationFilters() {
   const url = new URL(window.location);
   ["q", "search", "filter", "member"].forEach(key => url.searchParams.delete(key));
   window.history.replaceState({}, "", url);
-  applyFiltersAndRender();
+  applyFiltersAndRender("reset");
 }
 
 function updateFilterButtons(ids) {
@@ -141,7 +141,14 @@ document.addEventListener("DOMContentLoaded", () => {
   attachFilterListeners();
   applyFiltersAndRender("initial");
   loadAndRenderPublications();
-  window.addEventListener("resize", revealActiveFilters, { passive: true });
+  // Safari changes viewport height when the address bar or keyboard moves.
+  // Preserve both horizontal scroll positions until their usable width changes.
+  let viewportWidth = innerWidth;
+  window.addEventListener("resize", () => {
+    if (innerWidth === viewportWidth) return;
+    viewportWidth = innerWidth;
+    revealActiveFilters();
+  }, { passive: true });
   document.querySelectorAll(".pub-filters, .pub-member-filters").forEach(row => {
     row.addEventListener("scroll", () => updateFilterEdges(row), { passive: true });
   });
@@ -235,7 +242,7 @@ function attachFilterListeners() {
       if (activeFilter === btn.dataset.filter && currentPage === 1) return;
       activeFilter = btn.dataset.filter;
       currentPage = 1;
-      applyFiltersAndRender();
+      applyFiltersAndRender("topic");
 
       const url = new URL(window.location);
       activeFilter === "all" ? url.searchParams.delete("filter") : url.searchParams.set("filter", activeFilter);
@@ -268,7 +275,7 @@ function attachMemberFilterListeners() {
       if (activeMember === btn.dataset.member && currentPage === 1) return;
       activeMember = btn.dataset.member || "";
       currentPage = 1;
-      applyFiltersAndRender();
+      applyFiltersAndRender("person");
 
       const url = new URL(window.location);
       activeMember ? url.searchParams.set("member", activeMember) : url.searchParams.delete("member");
@@ -283,14 +290,16 @@ function updateFilterEdges(row) {
   row.classList.toggle("has-more", remaining > 1);
 }
 
-function revealActiveFilters() {
-  // Deep links and Clear filters can select a button offscreen on phones.
-  document.querySelectorAll(".pub-filters .active, .pub-member-filters .active").forEach(button => {
-    const row = button.parentElement;
+function revealActiveFilters(group = ".pub-filters, .pub-member-filters", animate = false) {
+  // A change to one row shouldn't move the other one under the finger.
+  const behavior = animate && !isReducedMotion() ? "smooth" : "instant";
+  document.querySelectorAll(group).forEach(row => {
+    const button = row.querySelector(".active");
+    if (!button) return;
     updateFilterEdges(row);
     if (row.scrollWidth <= row.clientWidth) return;
     if (button.dataset.member === "" || button.dataset.filter === "all") {
-      row.scrollLeft = 0;
+      row.scrollTo({ left: 0, behavior });
       return;
     }
     const bounds = row.getBoundingClientRect();
@@ -298,7 +307,7 @@ function revealActiveFilters() {
     if (item.left < bounds.left + 16 || item.right > bounds.right - 16) {
       row.scrollBy({
         left: item.left - bounds.left - (bounds.width - item.width) / 2,
-        behavior: "instant"
+        behavior
       });
     }
   });
@@ -323,7 +332,9 @@ function applyFiltersAndRender(reason = "filter") {
     button.classList.toggle("active", selected);
     button.setAttribute("aria-pressed", String(selected));
   });
-  revealActiveFilters();
+  if (reason === "initial" || reason === "reset") revealActiveFilters();
+  if (reason === "topic") revealActiveFilters(".pub-filters", true);
+  if (reason === "person") revealActiveFilters(".pub-member-filters", true);
   const clear = document.getElementById("clear-pub-filters");
   if (clear) clear.disabled = activeFilter === "all" && !activeMember && !searchQuery;
   if (!publicationsLoaded) return;
