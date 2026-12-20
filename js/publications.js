@@ -76,18 +76,10 @@ async function loadAndRenderPublications() {
   container.innerHTML = '<p class="loading" role="status">Loading publications…</p>';
   try {
     publications = await fetchPublications();
-    const params = new URLSearchParams(window.location.search);
-    const topic = params.get("filter");
-    activeFilter = categories[topic] ? topic : "all";
-    const member = params.get("member") || "";
-    activeMember = LAB_MEMBERS.includes(member) ? member : "";
-    const query = (params.get("q") || params.get("search") || "").trim();
-    searchQuery = query.toLowerCase();
-    const input = document.querySelector(".pub-search input");
-    if (input) input.value = query;
+    if (!Object.hasOwn(categories, activeFilter)) activeFilter = "all";
     updateMemberButtons(publications);
     publicationsLoaded = true;
-    applyFiltersAndRender();
+    applyFiltersAndRender("initial");
   } catch {
     container.innerHTML = '<div class="no-results" role="alert"><p>Publications could not be loaded. Please check your connection.</p><button type="button" class="action-button retry-publications">Try again</button></div>';
     const meta = document.getElementById("pub-update-meta");
@@ -116,13 +108,19 @@ function clearPublicationFilters() {
 function updateFilterButtons(ids) {
   const box = document.querySelector(".pub-filters");
   if (!box) return;
+  // Preserve keyboard focus and the row's scroll offset when the static
+  // controls already match the downloaded categories.
+  const visible = ["all", ...ids.filter(id => id !== "other")];
+  if (box.children.length === visible.length && visible.every((id, i) =>
+    box.children[i].dataset.filter === id && box.children[i].textContent === (categories[id] || "All")
+  )) return;
   let html = `<button class="active" data-filter="all">All</button>`;
   ids.forEach(id => id !== "other" && (html += `<button data-filter="${escapeHTML(id)}">${escapeHTML(categories[id] || id)}</button>`));
   box.innerHTML = html;
   attachFilterListeners();
 }
 
-document.addEventListener("DOMContentLoaded", async () => {
+document.addEventListener("DOMContentLoaded", () => {
   const container = document.getElementById("publications-container");
   const pages = document.querySelector(".page-numbers");
   const prev = document.querySelector(".pagination-btn.prev");
@@ -131,7 +129,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   const sortSel = document.getElementById("sort-select");
   const sortDir = document.getElementById("sort-direction");
 
-  await loadAndRenderPublications();
+  // Hydrate once, before waiting for the network. Edits made while loading
+  // or retrying remain the source of truth when the papers arrive.
+  const params = new URLSearchParams(window.location.search);
+  activeFilter = params.get("filter") || "all";
+  const member = params.get("member");
+  activeMember = LAB_MEMBERS.includes(member) ? member : "";
+  const query = (params.get("q") || params.get("search") || "").trim();
+  searchQuery = query.toLowerCase();
+  if (searchInput) searchInput.value = query;
+  attachFilterListeners();
+  applyFiltersAndRender("initial");
+  loadAndRenderPublications();
   window.addEventListener("resize", revealActiveFilters, { passive: true });
   window.matchMedia(COMPACT_PAGER).addEventListener("change", () => {
     if (!publicationsLoaded) return;
@@ -139,10 +148,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (total) updatePagination(total);
   });
   container?.addEventListener("click", event => {
-    if (event.target.closest(".retry-publications")) loadAndRenderPublications();
-    if (event.target.closest("[data-reset-filters]")) clearPublicationFilters();
+    if (event.target.closest(".retry-publications")) {
+      container.focus({ preventScroll: true });
+      loadAndRenderPublications();
+    }
+    if (event.target.closest("[data-reset-filters]")) {
+      clearPublicationFilters();
+      container.focus({ preventScroll: true });
+    }
   });
-  document.getElementById("clear-pub-filters")?.addEventListener("click", clearPublicationFilters);
+  document.getElementById("clear-pub-filters")?.addEventListener("click", () => {
+    clearPublicationFilters();
+    searchInput?.focus({ preventScroll: true });
+  });
 
   let searchTimer;
   function scheduleSearch(event) {
@@ -165,20 +183,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   searchInput?.addEventListener("compositionend", scheduleSearch);
 
   function goToPage(page) {
-    if (page === currentPage || !container) return;
+    if (page === currentPage || !container || !publicationsLoaded) return;
     currentPage = page;
-    applyFiltersAndRender();
-    // Land on the first new paper, clear of the pinned header and filters.
-    const panel = document.querySelector(".pub-controls");
-    const style = getComputedStyle(panel);
-    const inset = style.position === "sticky"
-      ? parseFloat(style.top) + panel.offsetHeight
-      : document.querySelector(".header").offsetHeight;
-    window.scrollTo({
-      top: window.scrollY + container.getBoundingClientRect().top - inset - 16,
-      behavior: isReducedMotion() ? "instant" : "smooth"
-    });
+    applyFiltersAndRender("page");
+    container.focus({ preventScroll: true });
   }
+
+  // A browser can consider a focused link visible even when the sticky
+  // controls cover it, especially when tabbing backwards through papers.
+  container?.addEventListener("focusin", event => {
+    const link = event.target.closest(".pub-links a");
+    if (!link) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== link) return;
+      const offset = link.getBoundingClientRect().top - resultsInset();
+      if (offset < 0) window.scrollBy({ top: offset, behavior: "instant" });
+    });
+  });
 
   pages?.addEventListener("click", event => {
     const button = event.target.closest("[data-page]");
@@ -258,6 +279,10 @@ function revealActiveFilters() {
   document.querySelectorAll(".pub-filters .active, .pub-member-filters .active").forEach(button => {
     const row = button.parentElement;
     if (row.scrollWidth <= row.clientWidth) return;
+    if (button.dataset.member === "" || button.dataset.filter === "all") {
+      row.scrollLeft = 0;
+      return;
+    }
     const bounds = row.getBoundingClientRect();
     const item = button.getBoundingClientRect();
     if (item.left < bounds.left || item.right > bounds.right) {
@@ -266,8 +291,15 @@ function revealActiveFilters() {
   });
 }
 
-function applyFiltersAndRender() {
-  if (!publicationsLoaded) return;
+function resultsInset() {
+  const panel = document.querySelector(".pub-controls");
+  const style = getComputedStyle(panel);
+  return 16 + (style.position === "sticky"
+    ? parseFloat(style.top) + panel.offsetHeight
+    : document.querySelector(".header").offsetHeight);
+}
+
+function applyFiltersAndRender(reason = "filter") {
   document.querySelectorAll(".pub-filters button").forEach(button => {
     const selected = button.dataset.filter === activeFilter;
     button.classList.toggle("active", selected);
@@ -281,11 +313,21 @@ function applyFiltersAndRender() {
   revealActiveFilters();
   const clear = document.getElementById("clear-pub-filters");
   if (clear) clear.disabled = activeFilter === "all" && !activeMember && !searchQuery;
+  if (!publicationsLoaded) return;
+
+  // Measure before replacing the cards. A short or empty result set can
+  // otherwise clamp the document scroll position and strand the user below it.
+  const box = document.getElementById("publications-container");
+  const delta = reason === "initial" ? 0 : box.getBoundingClientRect().top - resultsInset();
+  const top = window.scrollY + delta;
   const filtered = getFilteredPublications();
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   currentPage = Math.min(currentPage, totalPages);
   renderPublications(filtered);
   updatePublicationMeta(filtered.length);
+  if (reason === "page" || delta < 0) {
+    window.scrollTo({ top, behavior: reason === "page" && !isReducedMotion() ? "smooth" : "instant" });
+  }
 }
 
 function updatePublicationMeta(visibleCount = publications.length) {
@@ -381,9 +423,14 @@ function highlightAuthors(str) {
 function formatAuthors(raw) {
   if (!raw) return "";
   const list = raw.replace(/ and /g, ", ").split(",").map(a => a.trim()).filter(Boolean);
+  // Some records already end in an ellipsis. Their last visible author
+  // is not necessarily the final author of the paper.
+  if (["...", "…"].includes(list.at(-1))) {
+    return list.slice(0, -1).join(", ") + ", …";
+  }
   return list.length <= 5
     ? list.join(", ")
-    : `${list.slice(0, 3).join(", ")}, ..., ${list.slice(-2).join(", ")}`;
+    : `${list.slice(0, 3).join(", ")}, …, ${list.slice(-2).join(", ")}`;
 }
 
 function sortPublications(arr) {
@@ -447,7 +494,7 @@ function renderPublication(p, index = 0) {
   const citationLabel = p.citations ? `${p.citations} citation${+p.citations === 1 ? "" : "s"}` : "";
   return `
     <article class="pub-item" data-categories="${escapeHTML(p.categories?.join(" ") || "other")}">
-      <div class="pub-thumb"><img src="${thumbnail}" alt="${title}" ${imageLoading} decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';"></div>
+      <div class="pub-thumb"><img src="${thumbnail}" alt="" ${imageLoading} decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';"></div>
       <div class="pub-content">
         <div class="pub-topline">
           <div class="pub-categories">${badges(visibleCategories(p, 3))}</div>

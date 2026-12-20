@@ -119,15 +119,6 @@ function publicationSearchUrl(pub) {
   return `research.html?q=${encodeURIComponent(pub.title || "")}`;
 }
 
-function heroImageAttrs(slideIndex, imageIndex) {
-  if (slideIndex === 0) {
-    return imageIndex === 0
-      ? 'loading="eager" fetchpriority="high" decoding="async"'
-      : 'loading="eager" decoding="async"';
-  }
-  return 'loading="lazy" decoding="async"';
-}
-
 function selectHeroPublications(pubs) {
   const byId = new Map(pubs.map(pub => [pub.id, pub]));
   const selected = HERO_PUBLICATION_IDS
@@ -179,7 +170,7 @@ function ensurePaperZoomModal() {
       <div class="paper-zoom-dialog" role="dialog" aria-modal="true" aria-labelledby="paper-zoom-title">
         <button type="button" class="paper-zoom-close" aria-label="Close preview"><svg class="control-icon close-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5 19 19M19 5 5 19"/></svg></button>
         <div class="paper-zoom-image-wrap">
-          <img src="${DEFAULT_PUBLICATION_IMAGE}" alt="">
+          <img alt="">
         </div>
         <p class="paper-zoom-caption" id="paper-zoom-title"></p>
       </div>`;
@@ -230,6 +221,11 @@ function openPaperZoom(frame, title) {
   dialog.style.transformOrigin = ((bounds.left + bounds.width / 2) / innerWidth * 100) + "% " +
     ((bounds.top + bounds.height / 2) / innerHeight * 100) + "%";
   img.onload = () => fit(img);
+  img.onerror = () => {
+    img.onerror = null;
+    img.removeAttribute("srcset");
+    img.src = preview.currentSrc || DEFAULT_PUBLICATION_IMAGE;
+  };
   img.sizes = "min(92vw, 1040px)";
   img.srcset = preview.srcset;
   img.src = preview.src;
@@ -247,15 +243,14 @@ function closePaperZoom() {
   const modal = document.getElementById("paper-zoom-modal");
   if (!modal) return;
   modal.classList.remove("is-open");
-  modal.setAttribute("aria-hidden", "true");
   document.body.classList.remove("paper-zoom-open");
   modal.previousFocus?.focus({ preventScroll: true });
+  modal.setAttribute("aria-hidden", "true");
   modal.setAttribute("inert", "");
   document.dispatchEvent(new CustomEvent("site-modal-change"));
 }
 
 function bindPaperCollageZoom(scope = document) {
-  ensurePaperZoomModal();
   if (scope.dataset?.collageZoomBound) return;
   scope.addEventListener("click", event => {
     const frame = event.target.closest?.(".paper-collage-frame");
@@ -275,7 +270,7 @@ function renderHeroPublications(pubs) {
   const heroPubs = selectHeroPublications(pubs);
   if (!heroPubs.length) return;
 
-  const paperSlides = heroPubs.map((pub, index) => {
+  const paperSlides = heroPubs.map(pub => {
     const categories = visibleCategories(pub, 2);
     const summary = heroTeaser(pub);
     const venue = formatVenue(pub.venue);
@@ -285,9 +280,9 @@ function renderHeroPublications(pubs) {
       <div class="carousel-slide paper-slide" aria-hidden="true" inert>
         <div class="paper-bg">
           <div class="paper-collage" data-paper-id="${escapeHTML(pub.id || "")}" data-image-count="${collageItems.length}" aria-label="Featured research image collage for ${escapeHTML(pub.title || "paper")}">
-            ${collageItems.map((item, imageIndex) => `
+            ${collageItems.map(item => `
               <button type="button" class="paper-collage-frame ${item.className}" style="--paper-image-position:${escapeHTML(item.position)}" data-zoom-title="${escapeHTML(item.title)}" aria-label="Preview ${escapeHTML(item.ariaLabel)}">
-                <img src="${escapeHTML(item.src)}" alt="" ${heroImageAttrs(index + 1, imageIndex)} onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';">
+                <img src="${escapeHTML(item.src)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';">
               </button>`).join("")}
           </div>
         </div>
@@ -319,10 +314,6 @@ function renderHeroPublications(pubs) {
   window.initializeCarousel?.();
   bindPaperCollageZoom(wrap);
   document.dispatchEvent(new CustomEvent("hero-ready"));
-}
-
-function scrollSetup(c, l, r) {
-  initializeHorizontalScroller(c, l, r);
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -364,7 +355,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         <article class="pub-card">
           <a href="${escapeHTML(url)}" target="_blank" rel="noopener" class="pub-card-link">
               <div class="pub-card-image">
-              <img src="${escapeHTML(thumbnail)}" alt="${escapeHTML(p.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';">
+              <img src="${escapeHTML(thumbnail)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';">
             </div>
             <div class="pub-card-content">
               <div class="pub-card-meta">
@@ -386,21 +377,5 @@ document.addEventListener("DOMContentLoaded", async () => {
     })
     .join("");
 
-  scrollSetup(wrap, left, right);
-
-  const reducedMotion = isReducedMotion();
-  wrap.querySelectorAll(".pub-card").forEach((card, i) => {
-    if (reducedMotion) {
-      card.style.opacity = 1;
-      card.style.transform = "none";
-      return;
-    }
-    card.style.opacity = 0;
-    card.style.transform = "translateY(20px)";
-    setTimeout(() => {
-      card.style.transition = "opacity .5s ease,transform .5s ease";
-      card.style.opacity = 1;
-      card.style.transform = "translateY(0)";
-    }, i * 80);
-  });
+  initializeHorizontalScroller(wrap, left, right);
 });

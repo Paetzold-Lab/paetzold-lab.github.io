@@ -56,9 +56,9 @@ function openOverlay(overlay, opener) {
 function closeOverlay(overlay) {
   if (!overlay) return;
   overlay.classList.remove("active");
-  overlay.setAttribute("aria-hidden", "true");
   document.body.classList.remove("overlay-open");
   overlay.previousFocus?.focus({ preventScroll: true });
+  overlay.setAttribute("aria-hidden", "true");
   overlay.setAttribute("inert", "");
   document.dispatchEvent(new CustomEvent("site-modal-change"));
 }
@@ -125,6 +125,8 @@ function initializeSearch() {
       return;
     }
 
+    // Remove stale links before accepting Enter or arrow-key navigation.
+    results.replaceChildren();
     // A warm index resolves before paint. Only show progress for a slow load.
     loading = setTimeout(() => {
       results.innerHTML = '<div class="search-result-item is-loading">Searching…</div>';
@@ -155,9 +157,7 @@ function initializeSearch() {
     results.innerHTML = matches
       .map(p => {
         const i = p.searchContent.indexOf(q);
-        const start = Math.max(0, i - 56);
-        const end = i < 0 ? 128 : i + rawQuery.length + 72;
-        const snippet = (start ? "..." : "") + p.content.slice(start, end) + (end < p.content.length ? "..." : "");
+        const snippet = searchExcerpt(p.content, i, rawQuery.length);
 
         return `
           <a class="search-result-item" href="${escapeHTML(p.url)}">
@@ -180,6 +180,12 @@ function initializeSearch() {
   });
   overlay.addEventListener("keydown", event => {
     if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.key === "Enter" && event.target === input) {
+      const links = results.querySelectorAll("a");
+      if (links.length === 1) links[0].click();
+      else links[0]?.focus();
+      return;
+    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const items = [input, ...results.querySelectorAll("a")];
     const index = items.indexOf(event.target);
@@ -190,6 +196,24 @@ function initializeSearch() {
       next.focus();
     }
   });
+}
+
+// Preserve the whole match, cutting the surrounding text at nearby word breaks.
+function searchExcerpt(content, match, length) {
+  let start = Math.max(0, match - 56);
+  let end = match < 0 ? 128 : match + length + 72;
+  if (start > 0) {
+    const space = content.indexOf(" ", start - 1);
+    if (space >= 0 && space < match && space < start + 18) start = space + 1;
+  }
+  if (end < content.length) {
+    const space = content.lastIndexOf(" ", end);
+    if (space > end - 18 && space >= match + length) end = space;
+  }
+  let excerpt = content.slice(start, end).trim().replace(/\.{3}/g, "…");
+  if (start) excerpt = "…" + excerpt.replace(/^[… ·]+/, "");
+  if (end < content.length) excerpt = excerpt.replace(/[.,… ·]+$/, "") + "…";
+  return excerpt;
 }
 
 async function getSearchIndex() {
@@ -203,11 +227,15 @@ async function getSearchIndex() {
 }
 
 async function buildSearchIndex() {
+  // Start the largest request alongside the page fragments.
+  const papers = loadPublicationData()
+    .then(({ publications }) => publications.map(publicationSearchEntry))
+    .catch(() => []);
   const pageIndex = (
     await Promise.all(
       SEARCH_PAGES.map(async page => {
         try {
-          const r = await fetch(versionedAssetURL(page));
+          const r = await fetch(versionedAssetURL(page), { signal: AbortSignal.timeout?.(10000) });
           if (!r.ok) return null;
           const html = await r.text();
           const doc = new DOMParser().parseFromString(html, "text/html");
@@ -224,33 +252,30 @@ async function buildSearchIndex() {
     )
   ).filter(Boolean);
 
-  let publicationIndex = [];
-  try {
-    const { publications } = await loadPublicationData();
-    publicationIndex = publications.map(p => normalizeSearchEntry({
-      title: p.title,
-      url: `${siteAssetPath("research.html")}?q=${encodeURIComponent(p.title || "")}`,
-      content: [
-        p.title,
-        p.authors,
-        p.venue,
-        p.year,
-        p.summary,
-        p.abstract,
-        (p.source_members || []).join(" "),
-        (p.categories || []).join(" "),
-        (p.llm_tags || []).join(" ")
-      ].filter(Boolean).join(" ")
-    }));
-  } catch {
-    publicationIndex = [];
-  }
-
+  const publicationIndex = await papers;
   const index = [...pageIndex, ...publicationIndex];
   if (!index.length) throw new Error("Search is unavailable");
   // Partial results can still be useful, but a later search should retry missing data.
   if (pageIndex.length !== SEARCH_PAGES.length || !publicationIndex.length) searchIndexPromise = null;
   return index;
+}
+
+function publicationSearchEntry(p) {
+  return normalizeSearchEntry({
+    title: p.title,
+    url: `${siteAssetPath("research.html")}?q=${encodeURIComponent(p.title || "")}`,
+    content: [
+      p.venue,
+      p.year,
+      p.authors,
+      p.summary,
+      p.abstract,
+      p.doi,
+      (p.source_members || []).join(" "),
+      (p.categories || []).map(categoryLabel).join(" "),
+      (p.llm_tags || []).join(" ")
+    ].filter(Boolean).join(" · ")
+  });
 }
 
 function normalizeSearchEntry(entry) {
@@ -395,9 +420,11 @@ function initializeCarousel() {
   }, { signal });
   carousel.addEventListener("keydown", event => {
     if (!event.target.closest(".carousel-indicators, .carousel-arrow, #carousel-pause")) return;
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.isComposing) return;
     if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
     event.preventDefault();
     goTo(idx + (event.key === "ArrowRight" ? 1 : -1));
+    if (event.target.closest(".dot")) dots[idx]?.focus({ preventScroll: true });
   }, { signal });
   carousel.addEventListener("dragstart", event => {
     if (gesture) event.preventDefault();
@@ -638,12 +665,19 @@ function initializeHorizontalScroller(container, prev, next) {
     if (!cards.length) return;
     const max = container.scrollWidth - container.clientWidth;
     const current = goal ?? container.scrollLeft;
+    // Match the CSS snap positions, including the centred collaborator cards
+    // on phones. A viewport-sized step can skip a partially visible card.
+    const centered = getComputedStyle(cards[0]).scrollSnapAlign === "center";
     const first = cards[0].offsetLeft;
-    const stops = [0, ...cards.map(card => card.offsetLeft - first), max];
-    const ahead = stops.filter(x => x >= 0 && x <= max && direction * (x - current) > 8);
-    if (direction < 0) ahead.reverse();
-    if (!ahead.length) return;
-    goal = ahead.filter(x => Math.abs(x - current) <= container.clientWidth + 1).at(-1) ?? ahead[0];
+    const stops = cards.map(card => centered
+      ? card.offsetLeft + (card.offsetWidth - container.clientWidth) / 2
+      : card.offsetLeft - first);
+    stops.unshift(0);
+    stops.push(max);
+    if (direction < 0) stops.reverse();
+    const target = stops.find(x => x >= 0 && x <= max && direction * (x - current) > 8);
+    if (target == null) return;
+    goal = target;
     container.scrollTo({ left: goal, behavior: isReducedMotion() ? "instant" : "smooth" });
   };
   for (const type of ["pointerdown", "wheel", "keydown", "scrollend"]) {

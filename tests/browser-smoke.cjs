@@ -86,6 +86,8 @@ const server = http.createServer(async (req, res) => {
       return overlay.scrollTop > 0 && rect.top === 0 && rect.bottom >= innerHeight;
     });
     assert.ok(backdropCoversResults, 'search backdrop must cover the screen after scrolling');
+    const pinnedSearch = await page.locator('.search-field').boundingBox();
+    assert.ok(pinnedSearch.y >= 0 && pinnedSearch.y + pinnedSearch.height < 100, 'search stays reachable');
     await page.locator('.search-input').fill('Join Us');
     const result = page.locator('.search-results a').first();
     await page.waitForFunction(() => document.querySelector('.search-results a')?.href.endsWith('/join_us.html'));
@@ -101,6 +103,14 @@ const server = http.createServer(async (req, res) => {
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'open-legal-notice');
     assert.equal(await page.locator('#carousel-indicators .dot').count(), 7);
+    const indicators = page.locator('#carousel-indicators .dot');
+    await indicators.first().focus();
+    await page.keyboard.press('ArrowRight');
+    assert.ok(await indicators.nth(1).evaluate(dot => dot === document.activeElement));
+    await page.keyboard.press('Enter');
+    assert.equal(await indicators.nth(1).getAttribute('aria-current'), 'true');
+    await page.keyboard.press('Control+ArrowRight');
+    assert.equal(await indicators.nth(1).getAttribute('aria-current'), 'true');
     for (const index of [1, 2, 3, 4, 5, 6, 0]) {
       await page.locator('#carousel-indicators .dot').nth(index).click();
       assert.equal(await page.locator('#carousel-indicators .dot[aria-current="true"]').getAttribute('aria-label'),
@@ -138,6 +148,68 @@ const server = http.createServer(async (req, res) => {
     });
     console.log('PASS: search, profile indexing, legal notice, paper preview, and focus restoration');
     console.log('PASS: existing publication image fallbacks remain functional');
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Keep the first data request in flight while the visitor edits controls.
+    let releaseData;
+    const waiting = new Promise(resolve => { releaseData = resolve; });
+    await page.route('**/data/publications.json*', async route => {
+      await waiting;
+      await route.continue();
+    });
+    await page.goto(`${origin}/research.html`, { waitUntil: 'domcontentloaded' });
+    const pubSearch = page.locator('.pub-search input');
+    await pubSearch.fill('brain');
+    await page.locator('[data-filter="mri"]').click();
+    await page.locator('#sort-select').selectOption('title');
+    await page.waitForURL(/q=brain/);
+    releaseData();
+    await page.waitForSelector('.pub-item');
+    await page.unroute('**/data/publications.json*');
+    assert.equal(await pubSearch.inputValue(), 'brain');
+    assert.equal(await page.locator('[data-filter="mri"]').getAttribute('aria-pressed'), 'true');
+    const titles = (await page.locator('.pub-item h3').allTextContents()).map(t => t.toLowerCase());
+    assert.deepEqual(titles, [...titles].sort());
+
+    await page.locator('#clear-pub-filters').click();
+    await page.evaluate(() => window.scrollTo({ top: 1350, behavior: 'instant' }));
+    await pubSearch.fill('no-match-regression-test');
+    await page.waitForSelector('[data-reset-filters]');
+    const checkResultsPosition = async () => {
+      const filters = await page.locator('.pub-controls').boundingBox();
+      const list = await page.locator('#publications-container').boundingBox();
+      assert.ok(filters.y >= 0 && list.y >= filters.y + filters.height - 1 && list.y < 850);
+    };
+    await checkResultsPosition();
+    await page.locator('[data-reset-filters]').click();
+    await page.locator('[data-page="2"]').click();
+    await checkResultsPosition();
+    await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(() => document.activeElement.matches('.pub-links a')));
+    console.log('PASS: loading preserves filters and sorting, sticky results and pagination focus');
+
+    // At these widths the last partially visible card used to be skipped.
+    for (const width of [1100, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      const seen = await page.locator('.collab-container').evaluate(async strip => {
+        const cards = [...strip.querySelectorAll('.collab-item')];
+        const next = document.querySelector('.collaborators .scroll-btn.next');
+        const visible = new Set();
+        strip.scrollLeft = 0;
+        for (let i = 0; i <= cards.length; i++) {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const bounds = strip.getBoundingClientRect();
+          cards.forEach(card => {
+            const rect = card.getBoundingClientRect();
+            if (rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1) visible.add(card);
+          });
+          if (next.disabled) break;
+          next.click();
+        }
+        return cards.length > 0 && visible.size === cards.length;
+      });
+      assert.ok(seen, `each collaborator is fully visible at ${width}px`);
+    }
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${origin}/research.html?member=Chenjun%20Li`);
@@ -358,6 +430,10 @@ const server = http.createServer(async (req, res) => {
     await page.mouse.up();
     await page.waitForURL(`${origin}/team.html`, { timeout: 5000 });
     await page.waitForSelector('#nav-team[aria-current="page"]');
+    const researchLink = await page.locator('#nav-research').boundingBox();
+    await drag(await center(page.locator('#nav-home')), { x: researchLink.x + 2, y: destination.y });
+    await page.mouse.up();
+    await page.waitForURL(`${origin}/research.html`, { timeout: 5000 });
     console.log('PASS: elastic link pull and release, carousel scrubbing, mouse and keyboard steps, navigation drag');
 
     assert.deepEqual(errors, [], 'unexpected browser errors');

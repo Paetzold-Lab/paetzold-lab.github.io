@@ -88,9 +88,9 @@
   };
   const hide=()=>{
     popup.classList.remove('active');
-    popup.setAttribute('aria-hidden','true');
     document.body.style.overflow='';
     previousFocus?.focus({preventScroll:true});
+    popup.setAttribute('aria-hidden','true');
     popup.setAttribute('inert','');
     document.dispatchEvent(new CustomEvent('site-modal-change'));
   };

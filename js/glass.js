@@ -283,7 +283,9 @@
       while (index + 1 < items.length && items[index + 1].center <= bounded) index++;
       const a = items[index], b = items[index + 1] || a;
       const t = a === b ? 0 : (bounded - a.center) / (b.center - a.center);
-      const choice = t < .5 ? a : b;
+      // Keep real hit areas intact. Split only the gap between the labels.
+      const boundary = (a.center + a.width / 2 + b.center - b.width / 2) / 2;
+      const choice = bounded < boundary ? a : b;
       if (reducedMotion.matches) select(choice, true);
       else {
         const blend = t * t * (3 - 2 * t);

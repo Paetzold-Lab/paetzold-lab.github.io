@@ -116,6 +116,22 @@ test('clearing filters removes legacy search parameters from reloadable URLs', (
   ctx.clearPublicationFilters();
   assert.equal(updated.search, '');
 });
+test('search finds papers by DOI and shows a readable excerpt without repeating the title', () => {
+  const ctx = context();
+  const paper = ctx.publicationSearchEntry({ title: 'Example', doi: '10.1234/abc', year: 2026 });
+  assert.ok(paper.searchContent.includes('10.1234/abc'));
+  assert.ok(!paper.content.includes(paper.title));
+  const content = 'sample '.repeat(15) + 'matched text ' + 'paper '.repeat(20);
+  const excerpt = ctx.searchExcerpt(content, content.indexOf('matched'), 7);
+  assert.match(excerpt, /^…sample .*matched text .*paper…$/);
+});
+
+test('abbreviated author lists do not receive a second ellipsis', () => {
+  const ctx = context();
+  assert.equal(ctx.formatAuthors('A, B, C, D, E, F, ...'), 'A, B, C, D, E, F, …');
+  assert.equal(ctx.formatAuthors('A, B, C, D, E, F'), 'A, B, C, …, E, F');
+});
+
 test('publication rendering escapes scraped citations and titles', () => {
   const ctx = context();
   const html = ctx.renderPublication({ title: '<script>bad()</script>', citations: '<img src=x>', authors: 'A Person', links: {} });
