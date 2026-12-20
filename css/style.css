@@ -388,7 +388,6 @@ body.overlay-open {
   box-shadow: inset 0 1px 1px rgb(255 255 255 / .35),
     inset 0 0 0 1px rgb(255 255 255 / .27), 0 6px 22px -5px rgb(0 0 0 / .26);
 }
-@media (forced-colors: active) { .search-field:focus-within { outline: 2px solid Highlight; } }
 .search-field .search-icon { width: 20px; height: 20px; color: #eee; }
 
 .search-input {
@@ -2934,6 +2933,10 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 
 @media (forced-colors: active) {
+  .search-field, .overlay-close { outline: 1px solid ButtonText; }
+  .search-field:focus-within, .overlay-close:focus-visible { outline: 2px solid Highlight; }
+  .search-field .search-icon { color: CanvasText; }
+  .search-field::before, .overlay-close::before { display: none; }
   .top-nav .glass-track a.active {
     outline: 2px solid Highlight;
     outline-offset: -5px;

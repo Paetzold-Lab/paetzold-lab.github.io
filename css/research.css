@@ -199,10 +199,6 @@
   font-size: .86rem;
 }
 #clear-pub-filters:enabled:hover { background: var(--control-fill); }
-@media (forced-colors: active) {
-  .pub-search:focus-within { outline: 2px solid Highlight; }
-  :is(.pub-filters, .pub-member-filters) button.active { outline: 2px solid Highlight; outline-offset: -4px; }
-}
 
 @media (prefers-reduced-transparency: reduce) {
   .pub-controls {
@@ -800,6 +796,29 @@
   }
   .collab-item { width: min(300px, calc(100cqi - 2rem)); min-width: 0; scroll-snap-align: center; }
   .section-header h2 { font-size: 2rem; }
+}
+
+@media (forced-colors: active) {
+  #sort-select { appearance: auto; background-image: none; }
+  .pub-search, #sort-select, #sort-direction { outline: 1px solid ButtonText; }
+  .pub-search .search-icon { color: CanvasText; }
+  .pub-search:focus-within, #sort-select:focus-visible, #sort-direction:focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .pub-filters, .pub-member-filters { mask-image: none; }
+  /* Keep the transparent hit padding out of the button outlines. */
+  :is(.pub-filters, .pub-member-filters) button {
+    forced-color-adjust: none;
+    background-color: ButtonFace;
+    color: ButtonText;
+    border-color: Canvas;
+    box-shadow: inset 0 0 0 1px ButtonText;
+  }
+  :is(.pub-filters, .pub-member-filters) button.active {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  :is(.pub-filters, .pub-member-filters) button:focus-visible { outline-color: CanvasText; }
 }
 
 /* Leave room to read the papers when the filters wrap onto extra rows. */
