@@ -137,8 +137,7 @@
     });
   }
 
-  // Keep the actual links and buttons in place. The moving lens is drawn by
-  // the track, so hit testing, focus order and accessible names stay native.
+  // Keep links and page buttons in place so hit testing and focus stay native.
   const BUTTON = ".hero-btn, .carousel-arrow, .pub-scroll-btn, .paper-zoom-close, .search-btn, .overlay-close, .gallery-controls button, .collaborators .scroll-btn, .legal-popup-close";
   const ITEM = ".top-nav a, .carousel-indicators .dot";
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -201,12 +200,61 @@
   const tracks = new WeakMap();
   const pulls = new WeakMap();
 
+  // A page control is one optical surface. The marks only change emphasis.
+  // Interpolate across the seam without lighting the intervening pages.
+  function pageGlass(track) {
+    const { element } = track;
+    const light = spring([26, 0, 0], ([x, pressure, y]) => {
+      element.style.setProperty("--reflection", x.toFixed(2) + "%");
+      element.style.setProperty("--pressure", (pressure / 100).toFixed(3));
+      element.style.setProperty("--drift", y.toFixed(2) + "px");
+    });
+    function highlight(position, scrubbing) {
+      const count = track.items.length;
+      const page = ((position % count) + count) % count;
+      element.classList.toggle("is-scrubbing", scrubbing);
+      track.items.forEach((item, i) => {
+        const d = Math.abs(i - page);
+        const t = Math.max(0, 1 - Math.min(d, count - d));
+        const weight = t * t * (3 - 2 * t);
+        if (item.weight === weight) return;
+        item.weight = weight;
+        item.node.style.setProperty("--weight", weight.toFixed(3));
+      });
+    }
+    const rest = immediate => light([26, 0, 0], immediate, 19, 20);
+    element.addEventListener("slide-pan", event => {
+      if (!press && track.items.length && !reducedMotion.matches) highlight(event.detail, true);
+    });
+    element.addEventListener("pointerenter", () => {
+      if (!press) track.left = element.getBoundingClientRect().left;
+    });
+    element.addEventListener("pointermove", event => {
+      if (press || event.pointerType !== "mouse" || reducedMotion.matches) return;
+      light([100 * (event.clientX - track.left) / track.width, 12, 0], false, 32, 21);
+    }, { passive: true });
+    element.addEventListener("pointerleave", () => {
+      if (press?.track !== track) rest(false);
+    });
+    return {
+      select(item, immediate) {
+        highlight(item.index, false);
+        rest(immediate);
+      },
+      drag(position, x, dy) {
+        highlight(position, true);
+        light([100 * x / track.width, 100, 1.5 * Math.tanh(dy / 18)], false, 31, 24);
+      }
+    };
+  }
+
   function initTrack(element) {
     if (!element || tracks.has(element)) return;
     const nav = element.closest(".top-nav");
-    const base = nav ? 80 : 44;
+    const base = 80;
     const track = { element, items: [] };
     tracks.set(element, track);
+    const pager = nav ? null : pageGlass(track);
 
     // The centre is kinematic under the finger. Only the rim has inertia.
     // Its displacement from the centre drives both stretch and reflected light.
@@ -215,13 +263,17 @@
       const lag = Math.tanh((center - tail) / 52);
       const stretch = Math.abs(lag) * 0.15;
       const room = Math.min(center, track.width - center);
-      const w = Math.min(width * (1 + stretch), Math.max(width * .76, 2 * room), track.width);
-      const left = clamp(center - w / 2, 0, track.width - w);
+      const inset = track.height >= 48 ? 4 : 3;
+      const h = Math.min(track.height - 2, (track.height - 2 * inset) * (1 + lift / 100)) * (1 - stretch * .54);
+      const gutter = (track.height - h) / 2;
+      const w = Math.min(width * (1 + stretch), Math.max(width * .76, 2 * (room - gutter)), track.width - 2 * gutter);
+      const left = clamp(center - w / 2, gutter, track.width - w - gutter);
       const light = 32 + 30 * (center / track.width) - lag * 24;
       element.style.setProperty("--glint", light.toFixed(2) + "%");
-      element.style.setProperty("--lift", String(1 + lift / 100));
+      // Compensate for the transform so each end remains a semicircle.
+      element.style.setProperty("--lens-radius", (h / 2 * base / w).toFixed(3) + "px");
       element.style.setProperty("--lens-transform",
-        `translate3d(${left}px, ${shift}px, 0) scale(${w / base}, ${1 - stretch * .54})`);
+        `translate3d(${left}px, ${shift}px, 0) scale(${w / base}, ${h / 44})`);
     }
     const rim = spring([0, 0, 0], ([x, height, y]) => {
       shift = y;
@@ -232,15 +284,6 @@
     const aim = spring([0, base], ([x, size]) => {
       center = x;
       width = size;
-      if (!nav) {
-        // Cross-fade only the bars under the moving indicator.
-        for (const item of track.items) {
-          const weight = Math.max(0, 1 - Math.abs(item.center - center) / item.width);
-          if (weight === item.weight) continue;
-          item.weight = weight;
-          item.node.style.setProperty("--weight", weight.toFixed(3));
-        }
-      }
       draw();
     });
     if (nav && canRefract && !reducedTransparency.matches) {
@@ -249,6 +292,7 @@
 
     function select(item, immediate = false, velocity = 0) {
       if (!item) return;
+      if (pager) return pager.select(item, immediate);
       const speed = clamp(velocity * .32, -480, 480);
       aim([item.center, item.width], immediate, 23, 17, 0, speed ? [speed, 0] : null);
       rim([item.center, 0, 0], immediate, 19, 20);
@@ -262,10 +306,11 @@
       track.stopHover?.();
       const bounds = element.getBoundingClientRect();
       track.width = bounds.width;
+      track.height = bounds.height;
       track.left = bounds.left;
-      track.items = [...element.querySelectorAll(ITEM)].map(node => {
+      track.items = [...element.querySelectorAll(ITEM)].map((node, index) => {
         const box = node.getBoundingClientRect();
-        return { node, center: box.left + box.width / 2 - bounds.left, width: box.width };
+        return { node, index, center: box.left + box.width / 2 - bounds.left, width: box.width };
       });
       // Keep native horizontal scrolling at high text zoom.
       const last = track.items.at(-1);
@@ -287,6 +332,7 @@
       const boundary = (a.center + a.width / 2 + b.center - b.width / 2) / 2;
       const choice = bounded < boundary ? a : b;
       if (reducedMotion.matches) select(choice, true);
+      else if (pager) pager.drag(index + t, bounded, dy);
       else {
         const blend = t * t * (3 - 2 * t);
         const size = a.width + (b.width - a.width) * blend;
@@ -294,8 +340,8 @@
         const edge = size * .12;
         const x = bounded + edge * Math.tanh((local - bounded) / edge);
         aim([x, size], true);
-        const rise = held ? (nav ? 8 : 32) : 3;
-        const y = Math.tanh(dy / 24) * (nav ? 1 : 3);
+        const rise = held ? 8 : 3;
+        const y = Math.tanh(dy / 24);
         rim([x, rise, y], false, 33, 24);
       }
       return choice.node;
@@ -361,15 +407,6 @@
       window.addEventListener("pageshow", measure);
       window.addEventListener("resize", measure);
     } else {
-      element.addEventListener("slide-pan", event => {
-        if (press || !track.items.length || reducedMotion.matches) return;
-        const items = track.items;
-        const pos = clamp(event.detail, 0, items.length - 1);
-        const edge = (event.detail - pos) * base;
-        const i = Math.floor(pos);
-        const a = items[i], b = items[i + 1] || a;
-        follow(a.center + (b.center - a.center) * (pos - i) + edge, false);
-      });
       new MutationObserver(records => {
         if (records.some(record => record.type === "childList")) measure();
         else track.reset();

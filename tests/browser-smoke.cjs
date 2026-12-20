@@ -46,6 +46,32 @@ const server = http.createServer(async (req, res) => {
       }));
       assert.ok(offsets.flat().every(offset => offset < .5), `${selector} icon centres: ${offsets}`);
     };
+    const checkPager = async target => {
+      const geometry = await target.locator('#carousel-indicators').evaluate(bar => {
+        const rect = bar.getBoundingClientRect();
+        const dots = [...bar.querySelectorAll('.dot')].map(button => {
+          const box = button.getBoundingClientRect();
+          const mark = getComputedStyle(button, '::before');
+          const matrix = new DOMMatrixReadOnly(mark.transform);
+          return {
+            x: box.left + box.width / 2 - rect.left,
+            y: box.top + box.height / 2 - rect.top,
+            width: box.width, height: box.height,
+            round: mark.borderRadius === '50%' && mark.width === mark.height && matrix.a === matrix.d
+          };
+        });
+        return { width: rect.width, height: rect.height, surface: parseFloat(getComputedStyle(bar, '::before').width), dots };
+      });
+      const { width, height, surface, dots } = geometry;
+      assert.equal(dots.length, 7);
+      assert.ok(Math.abs(surface - width) < 1, 'the glass covers the whole control');
+      const pitch = (width - height) / (dots.length - 1);
+      dots.forEach((dot, i) => {
+        assert.ok(dot.width >= 24 && dot.height >= 44, 'keep the hit target larger than the mark');
+        assert.ok(dot.round && Math.abs(dot.y - height / 2) < .5, 'round marks centred vertically');
+        assert.ok(Math.abs(dot.x - height / 2 - pitch * i) < .5, 'even spacing from cap to cap');
+      });
+    };
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     const pages = ['index.html', 'research.html', 'team.html', 'join_us.html', 'contact.html', 'pi.html',
@@ -102,7 +128,7 @@ const server = http.createServer(async (req, res) => {
     await checkIcons('.legal-popup-close');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'open-legal-notice');
-    assert.equal(await page.locator('#carousel-indicators .dot').count(), 7);
+    await checkPager(page);
     const indicators = page.locator('#carousel-indicators .dot');
     await indicators.first().focus();
     await page.keyboard.press('ArrowRight');
@@ -374,6 +400,10 @@ const server = http.createServer(async (req, res) => {
     await page.mouse.down();
     await checkPan(0, -180);
     await checkPan(0, 180);
+    const weights = () => dots.evaluateAll(items => items.map(dot => Number(dot.style.getPropertyValue('--weight'))));
+    const wrapWeights = await weights();
+    assert.ok(wrapWeights[0] > 0 && wrapWeights[6] > 0 && wrapWeights.slice(1, 6).every(w => w === 0),
+      'panning past the first slide should only light the two end dots');
     const last = await page.locator('.carousel-slide').last().boundingBox();
     assert.ok(Math.abs(last.x + last.width - banner.x - 180) < 1, 'no gap behind the introduction');
     await page.mouse.up();
@@ -388,6 +418,7 @@ const server = http.createServer(async (req, res) => {
     await checkSlide(0);
 
     await drag(await center(dots.first()), await center(dots.nth(4)));
+    assert.ok((await weights())[4] > .98, 'the mark follows the pointer before release');
     await page.mouse.up();
     // A long jump must not sweep through the three intervening papers.
     assert.ok(await page.evaluate(async () => {
@@ -398,6 +429,7 @@ const server = http.createServer(async (req, res) => {
       });
     }), 'no intermediate slides during a scrub');
     await checkSlide(4);
+    assert.equal(await page.locator('.is-scrubbing').count(), 0);
     await page.locator('#carousel-next').click();
     await checkSlide(5);
     await page.keyboard.press('ArrowLeft');
@@ -449,6 +481,7 @@ const server = http.createServer(async (req, res) => {
       await autoplayPage.clock.pauseAt(new Date(start.getTime() + 100));
       await autoplayPage.goto(`${origin}/index.html`);
       await autoplayPage.waitForSelector('.pub-card');
+      await checkPager(autoplayPage);
       assert.equal(await autoplayPage.locator('.carousel-slide').count(), 7);
       assert.equal(await autoplayPage.locator('.paper-collage[data-paper-id]').count(), 6);
       const activeIndex = () => autoplayPage.evaluate(() => [...document.querySelectorAll('.carousel-slide')].findIndex(slide => slide.classList.contains('active')));
