@@ -471,7 +471,7 @@
   function move(event) {
     if (!press) {
       if (event.pointerType !== "mouse" || reducedMotion.matches) return;
-      const hover = event.target.closest?.(BUTTON + ", a.search-result-item");
+      const hover = event.target.closest?.(BUTTON + ", .search-field, .submit-btn");
       if (hover !== hoverTarget) {
         hoverTarget = hover;
         hoverBox = hover?.getBoundingClientRect();

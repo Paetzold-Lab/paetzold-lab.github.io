@@ -2,7 +2,7 @@
    Loaded first (classic script, defer) so components.js, main.js,
    featured-publications.js and the publications module can all reuse them. */
 
-const SITE_VERSION = "20261219b";
+const SITE_VERSION = "20261219c";
 
 const SITE_SCRIPT_URL = document.currentScript?.src
   ? new URL(document.currentScript.src, document.baseURI)
@@ -200,6 +200,13 @@ function loadPublicationData() {
       });
   }
   return publicationDataPromise;
+}
+
+// Start early on the two pages that always need the papers. A separate
+// link preload can be fetched a second time by WebKit. The consumer handles
+// errors and offers a retry if this request fails.
+if (document.currentScript?.dataset?.loadPublications !== undefined) {
+  loadPublicationData().catch(() => {});
 }
 
 function publicationImage(pub) {

@@ -142,6 +142,9 @@ document.addEventListener("DOMContentLoaded", () => {
   applyFiltersAndRender("initial");
   loadAndRenderPublications();
   window.addEventListener("resize", revealActiveFilters, { passive: true });
+  document.querySelectorAll(".pub-filters, .pub-member-filters").forEach(row => {
+    row.addEventListener("scroll", () => updateFilterEdges(row), { passive: true });
+  });
   window.matchMedia(COMPACT_PAGER).addEventListener("change", () => {
     if (!publicationsLoaded) return;
     const total = getFilteredPublications().length;
@@ -274,10 +277,17 @@ function attachMemberFilterListeners() {
   );
 }
 
+function updateFilterEdges(row) {
+  const remaining = row.scrollWidth - row.clientWidth - row.scrollLeft;
+  row.classList.toggle("has-earlier", row.scrollLeft > 1);
+  row.classList.toggle("has-more", remaining > 1);
+}
+
 function revealActiveFilters() {
   // Deep links and Clear filters can select a button offscreen on phones.
   document.querySelectorAll(".pub-filters .active, .pub-member-filters .active").forEach(button => {
     const row = button.parentElement;
+    updateFilterEdges(row);
     if (row.scrollWidth <= row.clientWidth) return;
     if (button.dataset.member === "" || button.dataset.filter === "all") {
       row.scrollLeft = 0;
@@ -285,8 +295,11 @@ function revealActiveFilters() {
     }
     const bounds = row.getBoundingClientRect();
     const item = button.getBoundingClientRect();
-    if (item.left < bounds.left || item.right > bounds.right) {
-      row.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
+    if (item.left < bounds.left + 16 || item.right > bounds.right - 16) {
+      row.scrollBy({
+        left: item.left - bounds.left - (bounds.width - item.width) / 2,
+        behavior: "instant"
+      });
     }
   });
 }

@@ -114,6 +114,12 @@ const server = http.createServer(async (req, res) => {
     assert.ok(backdropCoversResults, 'search backdrop must cover the screen after scrolling');
     const pinnedSearch = await page.locator('.search-field').boundingBox();
     assert.ok(pinnedSearch.y >= 0 && pinnedSearch.y + pinnedSearch.height < 100, 'search stays reachable');
+    const clearSearch = page.locator('.search-field .clear-search');
+    await checkIcons('.search-field .clear-search');
+    await clearSearch.click();
+    assert.ok(await page.locator('.search-input').evaluate(input => !input.value && input === document.activeElement));
+    assert.equal(await page.locator('.search-results a').count(), 0);
+    assert.ok(await clearSearch.isHidden());
     await page.locator('.search-input').fill('Join Us');
     const result = page.locator('.search-results a').first();
     await page.waitForFunction(() => document.querySelector('.search-results a')?.href.endsWith('/join_us.html'));
@@ -123,11 +129,16 @@ const server = http.createServer(async (req, res) => {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#search-overlay').getAttribute('aria-hidden'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'search-btn');
+    await page.setViewportSize({ width: 832, height: 375 });
     await page.locator('#open-legal-notice').click();
     assert.equal(await page.locator('#legal-notice-popup').getAttribute('aria-hidden'), 'false');
+    await page.locator('.legal-popup-content').evaluate(d => { d.scrollTop = d.scrollHeight; });
+    const closeRect = await page.locator('.legal-popup-close').boundingBox();
+    assert.ok(closeRect.y > 0 && closeRect.y + closeRect.height < 375, 'notice stays dismissible after scrolling');
     await checkIcons('.legal-popup-close');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'open-legal-notice');
+    await page.setViewportSize({ width: 390, height: 1000 });
     await checkPager(page);
     const indicators = page.locator('#carousel-indicators .dot');
     await indicators.first().focus();
@@ -258,8 +269,12 @@ const server = http.createServer(async (req, res) => {
     await page.locator('.pub-search input').fill('   MELD   ');
     await page.waitForFunction(() => document.querySelectorAll('.pub-item').length === 1);
     assert.ok((await page.locator('.pub-item h3').textContent()).includes('MELD'));
-    await page.locator('.pub-search input').fill('');
+    await checkIcons('.pub-search .clear-search');
+    await page.locator('.pub-search .clear-search').click();
     await page.waitForFunction(() => document.querySelectorAll('.pub-item').length === 5);
+    assert.ok(await pubSearch.evaluate(input => !input.value && input === document.activeElement));
+    assert.equal(new URL(page.url()).searchParams.get('member'), 'Chenjun Li');
+    assert.ok(!new URL(page.url()).searchParams.has('q'));
     await page.locator('.pagination-btn.next').click();
     const activePage = page.locator('.page-numbers [aria-current="page"]');
     assert.equal(await activePage.textContent(), '2');
@@ -327,9 +342,13 @@ const server = http.createServer(async (req, res) => {
     errors.splice(0);
     console.log('PASS: transport failure preserves the message and allows a retry');
 
+    const sendRect = await page.locator('.submit-btn').boundingBox();
+    assert.ok(sendRect.height >= 44);
     const editedMessage = 'An unsent edit made while awaiting confirmation.';
     await page.route('https://script.google.com/**', async route => {
       assert.equal(JSON.parse(route.request().postData()).message, retryMessage);
+      const pendingRect = await page.locator('.submit-btn').boundingBox();
+      assert.equal(pendingRect.width, sendRect.width, 'sending does not resize the button');
       await page.locator('#message').fill(editedMessage);
       return route.fulfill({ headers: { 'Access-Control-Allow-Origin': origin }, json: { ok: true } });
     });

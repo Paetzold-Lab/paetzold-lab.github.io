@@ -64,7 +64,20 @@ function closeOverlay(overlay) {
 }
 
 function initializeUI() {
+  // Keep the keyboard open when clearing either search field. Dispatching
+  // input also invalidates pending results without touching other filters.
+  document.addEventListener("mousedown", event => {
+    if (event.target.closest(".clear-search")) event.preventDefault();
+  });
   document.addEventListener("click", e => {
+    const clear = e.target.closest(".clear-search");
+    if (clear) {
+      const field = clear.parentElement.querySelector("input");
+      field.value = "";
+      field.focus({ preventScroll: true });
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
     if (e.target.closest(".overlay-close, .blur-bg")) closeOverlay(e.target.closest(".overlay"));
   });
 
