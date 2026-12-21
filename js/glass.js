@@ -45,16 +45,20 @@
      profile 1 - sqrt((2 - t) t) is 1 at the rim and falls to 0 one bezel in. */
   function displacementMap(width, height, radius, bezel) {
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    // Sample at screen density so the rim stays smooth on Retina displays.
+    const density = Math.min(2, Math.max(1, Math.ceil(devicePixelRatio || 1)));
+    const columns = width * density;
+    const rows = height * density;
+    canvas.width = columns;
+    canvas.height = rows;
     const context = canvas.getContext("2d");
-    const image = context.createImageData(width, height);
+    const image = context.createImageData(columns, rows);
     const halfX = width / 2;
     const halfY = height / 2;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const px = x + 0.5 - halfX;
-        const py = y + 0.5 - halfY;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < columns; x++) {
+        const px = (x + 0.5) / density - halfX;
+        const py = (y + 0.5) / density - halfY;
         const qx = Math.abs(px) - (halfX - radius);
         const qy = Math.abs(py) - (halfY - radius);
         const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
@@ -71,7 +75,7 @@
         } else {
           ny = Math.sign(py);
         }
-        const index = (y * width + x) * 4;
+        const index = (y * columns + x) * 4;
         image.data[index] = Math.round(128 - 127 * nx * pull);
         image.data[index + 1] = Math.round(128 - 127 * ny * pull);
         image.data[index + 2] = 128;

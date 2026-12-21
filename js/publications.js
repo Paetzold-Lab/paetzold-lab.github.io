@@ -139,6 +139,7 @@ document.addEventListener("DOMContentLoaded", () => {
   searchQuery = query.toLowerCase();
   if (searchInput) searchInput.value = query;
   attachFilterListeners();
+  attachMemberFilterListeners();
   applyFiltersAndRender("initial");
   loadAndRenderPublications();
   // Safari changes viewport height when the address bar or keyboard moves.
@@ -261,6 +262,9 @@ function updateMemberButtons(list) {
     box.innerHTML = "";
     return;
   }
+  // As with the topics, keep focus and scroll position when nothing changed.
+  const current = [...box.querySelectorAll("button")].map(button => button.dataset.member);
+  if (current.join("|") === ["", ...members].join("|")) return;
   box.innerHTML = `
     <span class="member-filter-label">People</span>
     <button class="${activeMember ? "" : "active"}" data-member="">All members</button>

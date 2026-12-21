@@ -393,6 +393,7 @@ function renderHeroPublications(pubs) {
   }).join("");
 
   // Keep the painted group photo and any focus on its links while data loads.
+  wrap.querySelector(".hero-sizer")?.remove();
   wrap.insertAdjacentHTML("beforeend", paperSlides);
 
   const indicatorLabels = ["Paetzold Lab overview", ...heroPubs.map(pub => pub.title || "paper")];

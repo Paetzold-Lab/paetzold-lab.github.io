@@ -112,6 +112,9 @@ const server = http.createServer(async (req, res) => {
       return overlay.scrollTop > 0 && rect.top === 0 && rect.bottom >= innerHeight;
     });
     assert.ok(backdropCoversResults, 'search backdrop must cover the screen after scrolling');
+    await page.waitForFunction(() => document.querySelector('#search-overlay').classList.contains('is-scrolled'));
+    assert.equal(await page.locator('.search-toolbar').evaluate(bar => getComputedStyle(bar, '::before').opacity), '1',
+      'results are veiled behind the pinned search field');
     const pinnedSearch = await page.locator('.search-field').boundingBox();
     assert.ok(pinnedSearch.y >= 0 && pinnedSearch.y + pinnedSearch.height < 100, 'search stays reachable');
     const clearSearch = page.locator('.search-field .clear-search');
@@ -178,6 +181,25 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#gallery-prev').click();
     await page.waitForFunction(() => document.querySelector('.cards-scroll-wrapper').scrollLeft < 1);
     console.log('PASS: keyboard search, gallery preview, focus return and gallery navigation');
+
+    // Hold back the publication data, then compare the page before and after.
+    for (const [file, selector] of [['index.html', '.hero-carousel'], ['research.html', '.pub-controls']]) {
+      for (const width of [320, 390, 600, 768]) {
+        const slow = await context.newPage();
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        await slow.route('**/data/publications.json*', async route => { await held; await route.continue(); });
+        await slow.setViewportSize({ width, height: 844 });
+        await slow.goto(`${origin}/${file}`, { waitUntil: 'domcontentloaded' });
+        const height = () => slow.locator(selector).evaluate(box => box.offsetHeight);
+        const before = await height();
+        release();
+        await slow.waitForSelector(file === 'index.html' ? '.dot' : '.pub-item');
+        assert.ok(Math.abs(await height() - before) <= 1, `${file} keeps its height at ${width}px while data loads`);
+        await slow.close();
+      }
+    }
+    console.log('PASS: banner and publication filters keep their height while data loads');
     await page.locator('.pub-card-image img').first().evaluate(img => { img.src = 'data:image/png;base64,eA=='; });
     await page.waitForFunction(() => {
       const img = document.querySelector('.pub-card-image img');
@@ -364,6 +386,10 @@ const server = http.createServer(async (req, res) => {
     await page.goto(`${origin}/index.html`);
     await page.waitForSelector('#nav-home[aria-current="page"]');
     await checkIcons('.carousel-arrow');
+    assert.equal(await page.locator('.hero-carousel').evaluate(hero => {
+      hero.querySelectorAll('.carousel-slide')[2].scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'instant' });
+      return hero.scrollLeft;
+    }), 0, 'the banner cannot be scrolled off its active slide');
     await page.waitForSelector('.pub-card');
     const center = async locator => {
       const { x, y, width, height } = await locator.boundingBox();

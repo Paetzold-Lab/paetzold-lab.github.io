@@ -128,6 +128,9 @@ function initializeSearch() {
     overlay.style.top = inset ? viewport.offsetTop + "px" : "";
     overlay.style.height = inset ? viewport.height + "px" : "";
   }
+  overlay.addEventListener("scroll", () => {
+    overlay.classList.toggle("is-scrolled", overlay.scrollTop > 4);
+  }, { passive: true });
   viewport?.addEventListener("resize", fitSearch, { passive: true });
   viewport?.addEventListener("scroll", fitSearch, { passive: true });
   button.addEventListener("click", () => {
@@ -236,7 +239,7 @@ function searchExcerpt(content, match, length) {
     if (space > end - 18 && space >= match + length) end = space;
   }
   let excerpt = content.slice(start, end).trim().replace(/\.{3}/g, "…");
-  if (start) excerpt = "…" + excerpt.replace(/^[… ·]+/, "");
+  if (start) excerpt = "…" + excerpt.replace(/^[….,;:) ·]+/, "");
   if (end < content.length) excerpt = excerpt.replace(/[.,… ·]+$/, "") + "…";
   return excerpt;
 }

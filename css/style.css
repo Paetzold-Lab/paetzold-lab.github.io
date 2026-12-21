@@ -349,16 +349,22 @@ body.overlay-open {
   z-index: 1;
 }
 
-/* Soften the results as they travel behind the controls. */
+/* Soften the results as they travel behind the controls. The dark tint keeps
+   the query readable where blur is unavailable. Nothing shows at rest. */
 .search-toolbar::before {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--search-inset)) -8px -16px;
+  inset: calc(-1 * var(--search-inset)) 0 -16px;
   pointer-events: none;
+  background: rgb(30 30 33 / .8);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
-  mask-image: linear-gradient(#000 75%, transparent);
+  -webkit-mask-image: linear-gradient(#000 70%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+  opacity: 0;
+  transition: opacity 160ms ease-out;
 }
+.overlay.is-scrolled .search-toolbar::before { opacity: 1; }
 
 .search-field,
 .overlay-close {
@@ -476,11 +482,17 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 }
 
 /* Hero Carousel */
+.hero-sizer { display: none; }
+
 .hero-carousel {
   width: 100%;
   position: relative;
   min-height: clamp(560px, 72vh, 760px);
   overflow: hidden;
+  /* A hidden box can still be scrolled sideways by focus or find-in-page,
+     which strands the banner between two slides. A clipped box cannot. */
+  overflow: clip;
+  display: flow-root;
   background: #111;
   margin-top: var(--header-height);
   touch-action: pan-y pinch-zoom;
@@ -2520,6 +2532,9 @@ button:disabled { cursor: default; opacity: 0.45; }
   .paper-hero .paper-bg { align-items: center; flex-shrink: 0; position: relative; inset: auto; height: 260px; background: #f6f6f6; }
   .paper-hero .paper-slide-content { margin-block: auto; position: relative; inset: auto; transform: none; padding: 1.2rem; max-width: none; }
   .paper-hero .paper-slide-content h2 { max-width: none; overflow-wrap: anywhere; }
+  /* Hold the final banner height while the paper slides load. */
+  .hero-sizer { display: flex; flex-direction: column; flex: 0 0 100%; min-width: 0; padding-bottom: 76px; visibility: hidden; }
+  .hero-sizer [data-text]::before { content: attr(data-text); }
   .carousel-pause { top: 0.5rem; left: 0.5rem; }
 }
 
