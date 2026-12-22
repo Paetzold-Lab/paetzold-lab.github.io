@@ -168,12 +168,202 @@ class PipelineTests(unittest.TestCase):
             loose, = pipeline.verify_publications_with_openalex(publications[:1], request_delay=0)
         self.assertEqual(loose["abstract"], "here")
 
+    def test_checked_records_only_take_citations_from_scholar(self):
+        checked = {"id": "pub1", "title": "The published title", "authors": "Jane Roe, Max Li", "venue": "MICCAI 2025", "year": 2025,
+                   "url": "https://doi.org/10.1/a", "summary": "Checked.", "categories": ["ct"], "citations": 4,
+                   "source_members": ["Max Li"], "curated": True}
+        row = {"id": "auto_x", "title": "The Published Title", "authors": "J Roe, M Li", "venue": "arXiv", "year": 2024, "abstract": "Raw.",
+               "url": "https://scholar.google.com/x", "scholar_link": "/scholar?cites=1", "citations": 9, "source_members": ["Jane Roe"]}
+        merged, = pipeline.merge_publications([checked], [row], overwrite=True)
+        merged, = pipeline.normalize_publication_records(
+            [merged], members=[pipeline.LabMember("Max Li"), pipeline.LabMember("Jane Roe")], allowed_categories={"mri": "MRI"})
+        changed = {key: value for key, value in merged.items() if checked.get(key) != value}
+        self.assertEqual(changed, {"citations": 9, "scholar_link": "/scholar?cites=1", "source_members": ["Jane Roe", "Max Li"]})
+
+    def test_a_corrected_title_does_not_bring_the_paper_back(self):
+        raw = "Robust Vessel Graphs for Multi-LabelRetinal Imaging"
+        checked = {"id": pipeline.stable_id(raw), "title": "Robust Vessel Graphs for Multi-Label Retinal Imaging", "citations": 1, "curated": True}
+        merged = pipeline.merge_publications([checked], [{"id": pipeline.stable_id(raw), "title": raw, "citations": 5}])
+        self.assertEqual(merged, [{**checked, "citations": 5}])
+        unchecked = {**checked, "curated": False, "thumbnail": "a.webp", "thumbnail_source": "figure"}
+        row = {"id": pipeline.stable_id(raw), "title": raw, "citations": 5, "venue": "MIDL 2026", "thumbnail": pipeline.DEFAULT_THUMBNAIL}
+        self.assertEqual(pipeline.merge_publications([unchecked], [row], overwrite=True), [{**unchecked, "citations": 5, "venue": "MIDL 2026"}])
+        left_out = {pipeline.normalize_title(raw)}
+        self.assertEqual(pipeline.normalize_publication_records(merged, members=[], allowed_categories={}, left_out=left_out), [])
+
+    def test_a_refresh_leaves_checked_papers_and_chosen_pictures_alone(self):
+        checked = {"id": "pub1", "title": "Checked", "curated": True, "thumbnail": "a.webp", "thumbnail_source": "figure"}
+        waiting = {"id": "pub2", "title": "New", "thumbnail": "b.webp", "thumbnail_source": "card"}
+        with patch.object(sys, "argv", ["pipeline", "--enrich", "--limit", "1"]):
+            args = pipeline.parse_args()
+        with patch.object(pipeline, "enrich_publication", side_effect=lambda pub, **options: {**pub, "seen": True}):
+            result = pipeline.enrich_publications([checked, waiting], categories={}, args=args)
+        self.assertEqual([pub.get("seen") for pub in result], [None, True])
+        for pub, overwrite, expected in ((checked, True, False), (waiting, False, True), ({**waiting, "curated": True}, False, False), ({**waiting, "curated": True}, True, False)):
+            with self.subTest(pub=pub["title"], overwrite=overwrite):
+                self.assertEqual(pipeline.should_refresh_thumbnail(pub, overwrite=overwrite, refresh_auto_thumbnails=False), expected)
+
+    def test_a_missing_picture_does_not_change_the_link_of_a_checked_paper(self):
+        checked = {"id": "pub1", "title": "Checked", "curated": True, "pdf_link": "https://example.org/checked.pdf"}
+        with patch.object(pipeline, "find_pdf_link", return_value="https://example.org/found.pdf"), patch.object(pipeline, "download_pdf", return_value=True), \
+                patch.object(pipeline, "read_paper", return_value="Text."), patch.object(pipeline, "make_thumbnail", return_value={"thumbnail": "a.webp"}):
+            result = pipeline.enrich_publication(checked, categories={}, download_pdfs=True, fallback_thumbnails=True, use_llm=False, model="",
+                                                 request_delay=0, overwrite=False, refresh_auto_thumbnails=False)
+        self.assertEqual(result, {**checked, "thumbnail": "a.webp"})
+
+    def test_scholar_rows_keep_their_arxiv_number(self):
+        page = """<table><tr class="gsc_a_tr"><td class="gsc_a_t"><a class="gsc_a_at" href="/citations?id=1">A new paper</a>
+            <div class="gs_gray">J Roe</div><div class="gs_gray">arXiv preprint arXiv:2609.99999<span>, 2026</span></div></td>
+            <td class="gsc_a_c"><a>3</a></td><td class="gsc_a_y"><span>2026</span></td></tr></table>"""
+        row, = pipeline.parse_scholar_profile(page, pipeline.LabMember("Jane Roe"))
+        self.assertEqual((row["url"], row["venue"], row["citations"]), ("https://arxiv.org/abs/2609.99999", "arXiv", 3))
+
+    def test_the_homepage_strip_does_not_change_with_citations(self):
+        papers = [{"id": key, "title": key, "citations": 1} for key in reversed(pipeline.PROMOTION_OVERRIDES)]
+        papers.append({"id": "rival", "title": "rival", "citations": 9999, "featured": True})
+        marked = pipeline.mark_representative_publications(papers, members=[], max_featured=10)
+        strip = sorted((pub for pub in marked if pub["featured"]), key=lambda pub: pub["featuredOrder"])
+        self.assertEqual([pub["id"] for pub in strip], list(pipeline.PROMOTION_OVERRIDES))
+        shorter = dict(list(pipeline.PROMOTION_OVERRIDES.items())[:-1])
+        with patch.object(pipeline, "PROMOTION_OVERRIDES", shorter):
+            marked = pipeline.mark_representative_publications(marked, members=[], max_featured=10)
+        self.assertEqual({pub["id"] for pub in marked if pub["featured"]}, set(shorter))
+        papers = [{"id": key, "title": key, "citations": count, "featured": True} for key, count in (("a", 1), ("b", 3), ("c", 2))]
+        with patch.object(pipeline, "PROMOTION_OVERRIDES", {}):
+            marked = pipeline.mark_representative_publications(papers, members=[], max_featured=2)
+        self.assertEqual([(pub["id"], pub["featured"], pub["featuredOrder"]) for pub in marked], [("a", False, 999), ("b", True, 0), ("c", True, 1)])
+
+    def test_the_published_strip_follows_the_list(self):
+        published = [pub for pub in json.loads(pipeline.DEFAULT_INPUT.read_text())["publications"] if pub.get("featured")]
+        strip = [pub["id"] for pub in sorted(published, key=lambda pub: pub["featuredOrder"])]
+        self.assertEqual(strip, list(pipeline.PROMOTION_OVERRIDES), "run scripts/research_pipeline.py --representative --write")
+
+    def test_an_interrupted_picture_leaves_the_old_one(self):
+        path = self.root / "picture.webp"
+        path.write_bytes(b"old")
+        def interrupted(target, *args, **options):
+            Path(target).write_bytes(b"half")
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            pipeline.paper_figures.save(MagicMock(save=interrupted), path)
+        self.assertEqual([(file.name, file.read_bytes()) for file in self.root.iterdir()], [("picture.webp", b"old")])
+
+    def test_other_titles_and_left_out_papers_do_not_come_back(self):
+        path = self.root / "registry.json"
+        path.write_text(json.dumps({
+            "same_paper": {"pub1": ["An earlier preprint title"]},
+            "left_out": [{"title": "A paper by a namesake", "reason": "Another person"}],
+        }))
+        aliases, left_out = pipeline.load_registry(path)
+        known = {"id": "pub1", "title": "The final title", "citations": 2, "curated": True}
+        rows = [{"id": "a", "title": "An Earlier Preprint Title", "citations": 5}, {"id": "b", "title": "A Paper by a Namesake"},
+                {"id": "c", "title": "A new paper"}]
+        merged = pipeline.merge_publications([known], rows, aliases=aliases, left_out=left_out)
+        self.assertEqual([(pub["id"], pub.get("citations")) for pub in merged], [("pub1", 5), ("c", None)])
+        self.assertEqual(pipeline.load_registry(self.root / "missing.json"), ({}, set()))
+
+    def test_venues_are_short_but_never_promoted_to_the_main_conference(self):
+        for raw, expected in {
+            "International Conference on Medical Image Computing and Computer-Assisted Intervention, 12-21": "MICCAI 2024",
+            "Medical Imaging with Deep Learning": "MIDL 2024",
+            "The Thirteenth International Conference on Learning Representations": "ICLR 2024",
+            "ICLR 2027": "ICLR 2027",
+            "GRAIL Workshop at MICCAI 2025": "GRAIL Workshop at MICCAI 2025",
+            "International Workshop on Machine Learning in Medical Imaging, 620-628": "International Workshop on Machine Learning in Medical Imaging, 620-628",
+            "Submitted to The Thirteenth International Conference on Learning Representations": "Submitted to The Thirteenth International Conference on Learning Representations",
+            "arXiv preprint arXiv:2605.06903": "arXiv",
+            "Nature Methods 17 (4), 442-449": "Nature Methods",
+            "Medical Image Analysis 84, 102680": "Medical Image Analysis",
+            "Nature, 1-11": "Nature",
+            "bioRxiv, .09. 10.750646": "bioRxiv",
+            "Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern \u2026": "CVPR 2024",
+            "Proceedings of the IEEE/CVF International Conference on Computer Vision, 2045-2054": "ICCV 2024",
+            "Proceedings of the IEEE/CVF Winter Conference on Applications of Computer \u2026": "WACV 2024",
+            "International Journal on Applications of Computer Graphics 12 (3), 1-9": "International Journal on Applications of Computer Graphics",
+            "National Conference on Computer Vision and Pattern Analysis, 12-20": "National Conference on Computer Vision and Pattern Analysis",
+            "International Conference on Computer Vision Theory and Applications, 1-8": "International Conference on Computer Vision Theory and Applications",
+            "International Conference on Machine Learning, PMLR 139, 8748-8763": "ICML 2024",
+            "2023 International Conference on Machine Learning and Applications (ICMLA), 1-8": "2023 International Conference on Machine Learning and Applications (ICMLA)",
+            "EGU General Assembly 2016": "EGU General Assembly 2016",
+            "": "",
+        }.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(pipeline.compact_venue(raw, 2024), expected)
+                self.assertEqual(pipeline.compact_venue(expected, 2024), expected)
+
+    def test_members_are_recognised_one_author_at_a_time(self):
+        graf = pipeline.LabMember("Robert Graf", aliases=("R Graf",))
+        li = pipeline.LabMember("Chenjun Li", aliases=("Matt Li", "C Li"))
+        herten = pipeline.LabMember("Roel van Herten", aliases=("Rudolf van Herten",))
+        found = pipeline.author_mentions_member
+        for authors, member in (("A Roe, R Graf", graf), ("Robert B. Graf and Jane Roe", graf), ("CJ Li, B Yu", li), ("Matt Li", li), ("Yu B, Li CJ", li),
+                                ("Rudolf L. M. van Herten", herten), ("RLM van Herten, I Išgum", herten)):
+            self.assertTrue(found(authors, member), authors)
+        for authors, member in (("Robert Meyer, Anna Graf", graf), ("Chen Li, Chao Li", li), ("Chenjun Zhang, Xiao Li", li), ("Li Chen, Li XC", li), ("Joe Herten", herten), ("", li)):
+            self.assertFalse(found(authors, member), authors)
+
+    def make_paper(self, title):
+        """A two-page paper with a running head, a drawing with a label, and its caption."""
+        doc = pipeline.paper_figures.pymupdf.open()
+        for page_number in range(3):
+            page = doc.new_page(width=600, height=800)
+            page.insert_text((60, 40), f"Roe et al. {page_number}", fontsize=8)
+            page.insert_textbox((60, 60, 540, 260), (title + ". " if not page_number else "") + "Plain running text of the paper. " * 40, fontsize=10)
+        page.draw_rect((100, 330, 500, 520), color=(0, 0, 1), fill=(0.8, 0.9, 1))
+        page.insert_text((250, 322), "Encoder", fontsize=9)
+        page.insert_text((60, 560), "Figure 1. Overview of the proposed method.", fontsize=9)
+        path = self.root / "paper.pdf"
+        doc.save(path)
+        return path
+
+    def test_figures_are_found_by_caption_and_kept_whole(self):
+        figures = pipeline.paper_figures
+        path = self.make_paper("A robust method for counting synthetic vessels")
+        with figures.pymupdf.open(path) as doc:
+            figure, = figures.find_figures(doc)
+        self.assertEqual((figure["page"], figure["caption"]), (2, "Figure 1. Overview of the proposed method."))
+        area = figure["area"]
+        self.assertTrue(area.x0 < 101 and area.x1 > 499 and area.y1 > 519, area)
+        self.assertTrue(300 < area.y0 < 318, "the label above the drawing belongs to it, the running text does not")
+        image = figures.figure_thumbnail(path)
+        self.assertEqual(image.size, figures.THUMBNAIL_SIZE)
+        self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
+
+    def test_another_paper_is_never_used(self):
+        path = self.make_paper("A robust method for counting synthetic vessels")
+        self.assertIn("Overview", pipeline.read_paper(path, "A Robust Method for Counting Synthetic Vessels"))
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(pipeline.read_paper(path, "Topology preserving segmentation of neurons in microscopy"), "")
+        self.assertFalse(path.exists(), "a wrong file must not stay in the cache")
+        figures = pipeline.paper_figures
+        cited = "A robust method for counting synthetic vessels"
+        with figures.pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text((60, 60), "Another study of vessels", fontsize=18)
+            for line in range(40):
+                page.insert_text((60, 100 + 14 * line), "Plain body text that fills the first page of this paper.", fontsize=10)
+            page.insert_text((60, 700), cited, fontsize=10)
+            self.assertFalse(figures.is_paper(doc, cited), "citing a paper is not being it")
+            self.assertTrue(figures.is_paper(doc, "Another Study of Vessels"))
+        self.assertEqual(figures.words("SR\ufb02ow for 4D-\ufb02ow MRI"), figures.words("SRflow for 4D-flow MRI"), "ligatures count as letters")
+
+    def test_thumbnails_prefer_a_figure_and_never_fall_back_to_worse(self):
+        pub = {"id": "pub1", "title": "A robust method for counting synthetic vessels"}
+        with patch.object(pipeline, "ROOT", self.root), patch.object(pipeline, "THUMB_DIR", self.root / "thumbs"):
+            self.assertEqual(pipeline.make_thumbnail(pub, None, fallback=False), {})
+            card = pipeline.make_thumbnail(pub, None, fallback=True)
+            self.assertEqual(card, {"thumbnail": "thumbs/pub1.webp", "thumbnail_source": "card"})
+            figure = pipeline.make_thumbnail({**pub, **card}, self.make_paper(pub["title"]), fallback=True)
+            self.assertEqual(figure["thumbnail_source"], "auto-figure")
+            self.assertEqual(pipeline.make_thumbnail({**pub, **figure}, None, fallback=True), {})
+        self.assertFalse(pipeline.should_refresh_thumbnail({"thumbnail": "x.webp", "thumbnail_source": "figure"}, overwrite=False, refresh_auto_thumbnails=True))
+
     def test_cli_rejects_unsafe_paths_and_invalid_options(self):
         for options in (
             ["--audit", "--preview-output", str(pipeline.DEFAULT_INPUT)],
             ["--audit", "--audit-output", str(pipeline.DEFAULT_INPUT)],
             ["--audit", "--write", "--output", str(pipeline.DEFAULT_CONFIG)],
-            ["--download-pdfs"], ["--llm"], ["--page-images"],
+            ["--download-pdfs"], ["--llm"], ["--fallback-thumbnails"],
             ["--limit", "-1"], ["--max-pages", "0"], ["--page-size", "101"],
             ["--request-delay", "-1"], ["--request-delay", "nan"],
         ):

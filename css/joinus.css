@@ -31,8 +31,8 @@
   max-width: 1200px;
   margin: 0 auto;
   padding: 3rem 2rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 2rem;
 }
 
@@ -43,7 +43,7 @@
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow-small);
   transition: transform var(--transition-medium), box-shadow var(--transition-medium), border-color var(--transition-medium);
-  height: 100%;
+  flex: 1 1 min(100%, 346px); /* A single card in the last row fills it. */
   display: flex;
   flex-direction: column;
 }
@@ -64,7 +64,7 @@
 }
 
 .position-content h2 {
-  font-size: 1.5rem;
+  font-size: 1.4rem;
   margin-bottom: 1rem;
   color: #000;
   position: relative;
@@ -136,7 +136,8 @@
 }
 
 @media (max-width: 768px) {
-  .positions-section { grid-template-columns: 1fr; padding: 2rem 1rem; }
+  .positions-section { padding: 2rem 1rem; }
+  .position-card { flex-basis: 100%; }
   .hero-section { padding: 2rem 1rem; }
   .hero-section h1 { font-size: 2rem; }
   .hero-section p { font-size: 1rem; }

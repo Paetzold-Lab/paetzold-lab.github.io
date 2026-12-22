@@ -3,11 +3,17 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import sys
 import unittest
 from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import resize_images
+
 ORIGIN = "https://paetzold-lab.github.io"
 PAGES = sorted([*(page for page in ROOT.glob("*.html") if page.name != "404.html"), *ROOT.glob("team_members_subpage/*.html")])
 
@@ -57,7 +63,7 @@ class SiteTests(unittest.TestCase):
                 self.assertEqual(canonical, expected)
                 self.assertTrue(any(tag == "meta" and a.get("name") == "description" and a.get("content") for tag, a in elements))
                 for tag, a in elements:
-                    if tag == "script" and a.get("src") or tag == "link" and a.get("rel") == "stylesheet":
+                    if tag == "script" and a.get("src") or tag == "link" and a.get("rel") in ("stylesheet", "preload"):
                         self.assertEqual(urlsplit(a.get("src") or a["href"]).query, "v=" + version)
                     if a.get("target") == "_blank":
                         self.assertIn("noopener", a.get("rel", "").split())
@@ -99,8 +105,24 @@ class SiteTests(unittest.TestCase):
                 self.assertFalse(urlsplit(image).scheme, "remote thumbnails are blocked by the site's CSP")
                 self.assertTrue((ROOT / image.removeprefix("./")).is_file(), image)
         for source in (ROOT / "js").glob("*.js"):
-            for image in re.findall(r'"(?:\./)?(images/[^"${}]+\.(?:jpg|jpeg|png))"', source.read_text()):
+            for image in re.findall(r'"(?:\./)?(images/[^"${}]+\.(?:jpg|jpeg|png|webp))"', source.read_text()):
                 self.assertTrue((ROOT / image).is_file(), image)
+
+    def test_publication_pictures_share_one_size_and_none_is_left_over(self):
+        folder = ROOT / "images/publications/thumbnails"
+        used = {pub.get("thumbnail") for pub in json.loads((ROOT / "data/publications.json").read_text())["publications"]}
+        for path in sorted(folder.glob("[!.]*")):
+            with self.subTest(picture=path.name):
+                self.assertTrue(path.relative_to(ROOT).as_posix() in used, "no paper uses this picture: delete it")
+                with Image.open(path) as image:
+                    self.assertEqual((image.format, image.size), ("WEBP", (960, 640)))
+
+    def test_smaller_photo_copies_match_their_photos(self):
+        copies = resize_images.listed_copies()
+        self.assertTrue(copies)
+        for copy, (original, width) in copies.items():
+            with self.subTest(copy=copy.name):
+                self.assertFalse(resize_images.outdated(copy, original, width), "run scripts/resize_images.py")
 
     def test_homepage_keeps_original_research_carousel_controls(self):
         ids = {attrs.get("id") for _, attrs in Markup((ROOT / "index.html").read_text()).elements}

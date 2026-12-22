@@ -14,7 +14,9 @@
 │   ├── research_show.css   # Research showcase
 │   └── style.css           # Main styles
 ├── data/
-│   └── publications.json   # Publication data
+│   ├── publications.json          # Publication data
+│   ├── publication_registry.json  # Other titles and entries left out
+│   └── lab_members.json           # Members and topics for the pipeline
 ├── images/                 # Image assets
 │   ├── collaborators/      # Partner logos
 │   ├── logo/               # Lab logos
@@ -27,7 +29,8 @@
 │   ├── featured-publications.js  # Homepage hero + featured cards
 │   ├── main.js             # Header, search, carousel, gallery, contact form
 │   └── publications.js     # Research page list (ES module)
-├── scripts/                # Publication data pipeline
+├── scripts/                # Publication pipeline, photo copies, site check
+├── tests/                  # Python, Node.js and browser tests
 └── *.html                  # Main pages
 ```
 
@@ -45,7 +48,7 @@
 3. Publications are loaded from `data/publications.json`
 4. Scripts load in order: `site-utils.js` → `components.js` → `main.js` → page script.
    `site-utils.js` owns `SITE_VERSION`, path/version helpers, and the shared
-   publication helpers (`loadPublicationData`, `formatVenue`, `categoryLabel`, ...).
+   publication helpers (`loadPublicationData`, `publicationImage`, `categoryLabel`, ...).
 
 ### Cache busting
 
@@ -63,7 +66,7 @@ Serve the repository root over HTTP so shared components and publication data lo
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open `http://127.0.0.1:8000/`. Before publishing, run these dependency-free checks
+Open `http://127.0.0.1:8000/` in Chrome. Safari requests every file over HTTPS because of the pages' security policy and shows them without styles. Before publishing, run these dependency-free checks
 (Node.js 18+ and Python 3):
 
 ```bash
@@ -82,71 +85,68 @@ Create new HTML files based on existing templates, including component placehold
 
 ### Publication Management
 
-The pipeline requires Python 3.10+ and the core dependencies below. Image and PDF
-enrichment additionally needs `Pillow` and `PyMuPDF`.
+`data/publications.json` holds every paper the site shows. The pipeline that maintains
+it needs Python 3.10+:
 
 ```bash
 python3 -m pip install -r scripts/requirements.txt
-# Optional, for PDF extraction and thumbnail generation:
-python3 -m pip install Pillow PyMuPDF
 ```
 
-Update `data/publications.json` manually, or use the automated research pipeline:
+To look for new papers and update the citation counts:
 
 ```bash
-# Enrich existing publications into data/publications.preview.json
-python3 scripts/research_pipeline.py --enrich --download-pdfs --page-images --fallback-thumbnails --limit 10
+# 1. Read the members' Google Scholar profiles. Writes data/publications.preview.json
+#    and a report, data/publications.audit.json. The site's data stays as it is.
+python3 scripts/research_pipeline.py --collect-scholar --normalize --verify-openalex --representative --enrich --download-pdfs --fallback-thumbnails --audit
 
-# Add LLM-generated summaries/tags/categories when OPENAI_API_KEY is available
-OPENAI_API_KEY=... python3 scripts/research_pipeline.py --enrich --download-pdfs --page-images --fallback-thumbnails --llm --limit 10
-
-# Collect configured lab-member Google Scholar profiles, enrich, and preview
-python3 scripts/research_pipeline.py --collect-scholar --representative --enrich --download-pdfs --page-images --fallback-thumbnails
-
-# Normalize, verify metadata, mark representative papers, and write an audit report
-python3 scripts/research_pipeline.py --normalize --verify-openalex --representative --audit
-
-# Publish the generated data to data/publications.json after preview review
-python3 scripts/research_pipeline.py --collect-scholar --normalize --verify-openalex --representative --enrich --download-pdfs --page-images --fallback-thumbnails --llm --audit --write
-
-# Fill thumbnails only for representative publications that still use the default image
-python3 scripts/research_pipeline.py --input data/publications.json --enrich --download-pdfs --page-images --fallback-thumbnails --only-representative --only-missing-thumbnails
-
-# Rebuild pipeline-generated thumbnails while preserving manual/curated thumbnails
-python3 scripts/research_pipeline.py --input data/publications.json --output data/publications.json --enrich --download-pdfs --page-images --fallback-thumbnails --only-missing-thumbnails --refresh-auto-thumbnails --write
+# 2. When the preview is right, run the same command with --write to publish it.
 ```
 
-Configuration lives in `data/lab_members.json`. Add or update a member's `scholar_id` there to include them in Scholar collection. The script is dry-run by default and writes `data/publications.preview.json`; use `--write` only after reviewing the preview.
+Add `--member "Name"` to read one profile, and `--limit 10` to enrich only the first ten
+papers. `--llm` drafts summaries and tags with an OpenAI-compatible model
+(`OPENAI_API_KEY`). All options: `python3 scripts/research_pipeline.py --help`.
 
-Enrichment options such as `--download-pdfs`, `--page-images`, and `--llm` require
-`--enrich`. Preview and audit paths must be separate from the publication data and
-member configuration. JSON output and downloaded PDFs use unique temporary files
-beside their targets, then replace the targets atomically. The Scholar refresh
-timestamp changes only when collection returns records; local audits and thumbnail
-updates preserve it.
+**Checked and new records.** Records with `"curated": true` were checked against the
+publisher, arXiv or the proceedings, and a refresh only updates their citations. New
+papers arrive without that mark. Check the title, authors, venue, year and links,
+correct them in `data/publications.json`, and add `"curated": true`.
 
-The pipeline can:
-- collect publications from configured Google Scholar profile IDs
-- merge and deduplicate publications by normalized title
-- normalize lab-member ownership, categories, and site-facing records
-- verify DOI/year/venue/link metadata with OpenAlex title matching
-- apply manual overrides for records where Google Scholar omits venue/year metadata
-- apply homepage promotion priorities through `PROMOTION_OVERRIDES` in `scripts/research_pipeline.py`
-- write `data/publications.audit.json` with missing-field, duplicate, thumbnail, and policy checks
-- find/download PDFs where available
-- extract PDF text and score representative thumbnail images
-- use landing-page images when PDF extraction is not useful
-- generate consistent fallback cards when no suitable paper image is available
-- infer categories from keywords
-- optionally call an OpenAI-compatible chat completion API for concise summaries, tags, and category refinement
+**Duplicates and other people's papers.** `data/publication_registry.json` lists the
+other titles under which Google Scholar has a paper (`same_paper`) and entries that must
+not return (`left_out`), such as papers by someone with the same name. Write the titles
+as Google Scholar prints them. A preview already saves the pictures of new papers, so
+when you add a title to either list, delete its picture. If a second record of a paper
+is already in `data/publications.json`, delete it there as well.
 
-PDF caches and preview files are ignored by Git. Generated thumbnails under `images/publications/thumbnails/auto/` can be reviewed and committed when useful. Curated publication crops should live under `images/publications/manual_added/` and be pinned through `MANUAL_METADATA_OVERRIDES`.
+**Members, topics and the homepage.** `data/lab_members.json` holds the members with
+their `scholar_id`, and the topics. The featured papers and their order are set by
+`PROMOTION_OVERRIDES` in `scripts/research_pipeline.py`. After a change there, run that
+script with `--representative --write`.
+
+**Pictures.** Each paper has one 960×640 WebP in `images/publications/thumbnails/`, named
+after its record. `thumbnail_source` says where it comes from: `figure` was chosen by
+hand, `auto-figure` was chosen by the pipeline, and `card` is a drawn pattern for papers
+without a figure. To replace a picture, save the new file under the same name and set
+`thumbnail_source` to `figure`. The pipeline then leaves it alone. The larger pictures in
+the homepage banner are listed in `HERO_IMAGE_SETS` in `js/featured-publications.js`.
+
+The date on the research page changes only when Scholar returns records. Files are written
+to a temporary file first and then replaced in one step. PDFs and previews stay out of Git.
+
+### Photos
+
+The pages offer smaller WebP copies of the large photos. After adding or replacing a
+photo, run:
+
+```bash
+python3 scripts/resize_images.py
+```
 
 ### Paper demos
 
-A publication can link to a live demo by setting `demo_url` on its record. Pin it in
-`MANUAL_METADATA_OVERRIDES` in `scripts/research_pipeline.py` so a data refresh keeps it.
-The homepage hero renders it as a "Live demo" button; the research list renders a "Demo" link.
+A publication can link to a live demo through `demo_url` on its record in
+`data/publications.json`. The homepage banner shows it as a "Live demo" button, the
+research list as a "Demo" link.
 
 ## Deployment
 

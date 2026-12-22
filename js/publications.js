@@ -12,21 +12,19 @@ const LAB_MEMBERS = [
   "Roel van Herten"
 ];
 
-// Common abbreviated / variant forms appearing in publication metadata.
-const LAB_MEMBER_ALIASES = {
-  "Johannes C. Paetzold": ["Johannes Paetzold", "J Paetzold", "J C Paetzold", "Johannes C Paetzold", "JC Paetzold"],
-  "Chenjun Li": ["Matt Li", "C Li", "C. Li"],
-  "Jana Armouti": ["J Armouti"],
-  "Laurin Lux": ["L Lux"],
-  "Alexander Berger": ["A Berger", "A H Berger", "A. Berger", "A. H. Berger"],
-  "Adina Scheinfeld": ["A Scheinfeld"],
-  "Roel van Herten": ["Rudolf van Herten", "R van Herten", "R. van Herten", "R v Herten", "RLM van Herten"],
-  "Lucas Stoffl": ["L Stoffl"],
-  "Robert Graf": ["R Graf"]
-};
+// First names in print that differ from the name on this site.
+const LAB_FIRST_NAMES = { "Alexander Berger": "alex", "Chenjun Li": "matt", "Roel van Herten": "rudolf" };
 
-function normalizeAuthorName(str) {
-  return str.toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
+// "Rudolf L. M. van Herten", "JC Paetzold" and "J. C. Paetzold*" are members, "C. Liu" is not.
+function isMember(author, members) {
+  const name = searchTerms(author).join(" ");
+  const given = author.replace(/[^\p{L}\s-]/gu, "").trim().split(/\s+/)[0] || "";
+  return members.some(member => {
+    const [first, ...rest] = searchTerms(member);
+    if (!name.endsWith(` ${rest.filter(part => part.length > 1).join(" ")}`)) return false;
+    return [first, LAB_FIRST_NAMES[member]].includes(plainText(given)) ||
+      (/^\p{Lu}{1,3}$/u.test(given) && given[0].toLowerCase() === first[0]);
+  });
 }
 
 function updateSortDirectionControl(button) {
@@ -34,11 +32,6 @@ function updateSortDirectionControl(button) {
   button.classList.toggle("descending", !sortConfig.ascending);
   button.setAttribute("aria-label", sortConfig.ascending ? "Sort ascending" : "Sort descending");
 }
-
-const LAB_ALIAS_SET = new Set([
-  ...LAB_MEMBERS.map(normalizeAuthorName),
-  ...Object.values(LAB_MEMBER_ALIASES).flat().map(normalizeAuthorName)
-]);
 
 let publications = [];
 let categories = {};
@@ -58,6 +51,7 @@ async function fetchPublications() {
   updateFilterButtons(Object.keys(categories));
   return data.publications.map(p => ({
     ...p,
+    source_members: p.source_members || [],
     thumbnail: publicationImage(p),
     links: {
       pdf: safeURL(p.pdf_link),
@@ -80,6 +74,7 @@ async function loadAndRenderPublications() {
     updateMemberButtons(publications);
     publicationsLoaded = true;
     applyFiltersAndRender("initial");
+    window.finishScrollRestoration?.();
   } catch {
     container.innerHTML = '<div class="no-results" role="alert"><p>Publications could not be loaded. Please check your connection.</p><button type="button" class="action-button retry-publications">Try again</button></div>';
     const meta = document.getElementById("pub-update-meta");
@@ -92,6 +87,25 @@ async function loadAndRenderPublications() {
   }
 }
 
+// The address always describes the list, so Reload, Back and a shared link restore it.
+function syncURL() {
+  const url = new URL(window.location);
+  const query = document.querySelector(".pub-search input")?.value.trim();
+  const state = {
+    search: "",
+    q: searchQuery && query,
+    filter: activeFilter !== "all" && activeFilter,
+    member: activeMember,
+    sort: sortConfig.field !== "priority" && sortConfig.field,
+    order: sortConfig.ascending !== startsAscending(sortConfig.field) && (sortConfig.ascending ? "asc" : "desc"),
+    page: currentPage > 1 && currentPage
+  };
+  Object.entries(state).forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+  window.history.replaceState({}, "", url);
+}
+
+const startsAscending = field => field === "priority" || field === "title";
+
 function clearPublicationFilters() {
   activeFilter = "all";
   activeMember = "";
@@ -99,23 +113,24 @@ function clearPublicationFilters() {
   currentPage = 1;
   const input = document.querySelector(".pub-search input");
   if (input) input.value = "";
-  const url = new URL(window.location);
-  ["q", "search", "filter", "member"].forEach(key => url.searchParams.delete(key));
-  window.history.replaceState({}, "", url);
   applyFiltersAndRender("reset");
+  syncURL();
 }
+
+// Labels that help on a card but are too rare for a filter of their own.
+const UNFILTERED_CATEGORIES = ["other", "remote-sensing"];
 
 function updateFilterButtons(ids) {
   const box = document.querySelector(".pub-filters");
   if (!box) return;
   // Preserve keyboard focus and the row's scroll offset when the static
   // controls already match the downloaded categories.
-  const visible = ["all", ...ids.filter(id => id !== "other")];
+  const visible = ["all", ...ids.filter(id => !UNFILTERED_CATEGORIES.includes(id))];
   if (box.children.length === visible.length && visible.every((id, i) =>
     box.children[i].dataset.filter === id && box.children[i].textContent === (categories[id] || "All")
   )) return;
   let html = `<button class="active" data-filter="all">All</button>`;
-  ids.forEach(id => id !== "other" && (html += `<button data-filter="${escapeHTML(id)}">${escapeHTML(categories[id] || id)}</button>`));
+  visible.slice(1).forEach(id => html += `<button data-filter="${escapeHTML(id)}">${escapeHTML(categories[id] || id)}</button>`);
   box.innerHTML = html;
   attachFilterListeners();
 }
@@ -138,6 +153,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const query = (params.get("q") || params.get("search") || "").trim();
   searchQuery = query.toLowerCase();
   if (searchInput) searchInput.value = query;
+  const field = params.get("sort");
+  sortConfig.field = [...sortSel?.options || []].some(option => option.value === field) ? field : "priority";
+  sortConfig.ascending = params.has("order") ? params.get("order") === "asc" : startsAscending(sortConfig.field);
+  // After Back, the browser puts the old choice into the menu without an event.
+  if (sortSel) sortSel.value = sortConfig.field;
+  currentPage = Math.max(1, parseInt(params.get("page"), 10) || 1);
   attachFilterListeners();
   attachMemberFilterListeners();
   applyFiltersAndRender("initial");
@@ -168,28 +189,35 @@ document.addEventListener("DOMContentLoaded", () => {
       container.focus({ preventScroll: true });
     }
   });
-  document.getElementById("clear-pub-filters")?.addEventListener("click", () => {
+  document.getElementById("clear-pub-filters")?.addEventListener("click", event => {
     clearPublicationFilters();
-    searchInput?.focus({ preventScroll: true });
+    // The button switches itself off, so give a keyboard user a new place.
+    // After a tap this would only open the phone's keyboard.
+    if (!event.detail) searchInput?.focus({ preventScroll: true });
   });
 
   let searchTimer;
+  function search() {
+    clearTimeout(searchTimer);
+    const query = searchInput.value.trim().toLowerCase();
+    if (query === searchQuery) return;
+    searchQuery = query;
+    currentPage = 1;
+    applyFiltersAndRender();
+    syncURL();
+  }
   function scheduleSearch(event) {
     clearTimeout(searchTimer);
-    if (event.isComposing) return;
-    searchTimer = setTimeout(() => {
-      const value = searchInput.value.trim();
-      const query = value.toLowerCase();
-      if (query === searchQuery) return;
-      searchQuery = query;
-      currentPage = 1;
-      applyFiltersAndRender();
-      const url = new URL(window.location);
-      url.searchParams.delete("search");
-      value ? url.searchParams.set("q", value) : url.searchParams.delete("q");
-      window.history.replaceState({}, "", url);
-    }, searchInput.value ? 150 : 0);
+    if (!event.isComposing) searchTimer = setTimeout(search, searchInput.value ? 150 : 0);
   }
+  // The Search key on a phone puts the keyboard away and shows the papers.
+  searchInput?.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    search();
+    if (!window.matchMedia("(pointer: coarse)").matches) return;
+    searchInput.blur();
+    showResults();
+  });
   searchInput?.addEventListener("input", scheduleSearch);
   searchInput?.addEventListener("compositionend", scheduleSearch);
 
@@ -197,6 +225,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (page === currentPage || !container || !publicationsLoaded) return;
     currentPage = page;
     applyFiltersAndRender("page");
+    syncURL();
     container.focus({ preventScroll: true });
   }
 
@@ -221,10 +250,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   sortSel?.addEventListener("change", () => {
     sortConfig.field = sortSel.value;
-    sortConfig.ascending = sortConfig.field === "priority" || sortConfig.field === "title";
+    sortConfig.ascending = startsAscending(sortConfig.field);
     updateSortDirectionControl(sortDir);
     currentPage = 1;
     applyFiltersAndRender();
+    syncURL();
   });
 
   sortDir?.addEventListener("click", () => {
@@ -232,6 +262,7 @@ document.addEventListener("DOMContentLoaded", () => {
     updateSortDirectionControl(sortDir);
     currentPage = 1;
     applyFiltersAndRender();
+    syncURL();
   });
 
   updateSortDirectionControl(sortDir);
@@ -244,10 +275,7 @@ function attachFilterListeners() {
       activeFilter = btn.dataset.filter;
       currentPage = 1;
       applyFiltersAndRender("topic");
-
-      const url = new URL(window.location);
-      activeFilter === "all" ? url.searchParams.delete("filter") : url.searchParams.set("filter", activeFilter);
-      window.history.replaceState({}, "", url);
+      syncURL();
     })
   );
 }
@@ -280,10 +308,7 @@ function attachMemberFilterListeners() {
       activeMember = btn.dataset.member || "";
       currentPage = 1;
       applyFiltersAndRender("person");
-
-      const url = new URL(window.location);
-      activeMember ? url.searchParams.set("member", activeMember) : url.searchParams.delete("member");
-      window.history.replaceState({}, "", url);
+      syncURL();
     })
   );
 }
@@ -325,6 +350,20 @@ function resultsInset() {
     : document.querySelector(".header").offsetHeight);
 }
 
+// On a phone the filters fill the first screen. Someone who picked a paper in
+// the site search should see that paper. Reload and Back keep their position.
+function showLinkedPaper() {
+  const fresh = performance.getEntriesByType("navigation")[0]?.type === "navigate";
+  if (!searchQuery || !fresh || window.scrollY || !window.matchMedia("(max-width: 768px)").matches) return;
+  // Safari runs this before the style sheets are applied. The first frame comes after them.
+  requestAnimationFrame(() => document.getElementById("publications-container").scrollIntoView({ behavior: "instant" }));
+}
+
+function showResults() {
+  const box = document.getElementById("publications-container");
+  window.scrollTo({ top: window.scrollY + box.getBoundingClientRect().top - resultsInset(), behavior: isReducedMotion() ? "instant" : "smooth" });
+}
+
 function applyFiltersAndRender(reason = "filter") {
   document.querySelectorAll(".pub-filters button").forEach(button => {
     const selected = button.dataset.filter === activeFilter;
@@ -337,6 +376,7 @@ function applyFiltersAndRender(reason = "filter") {
     button.setAttribute("aria-pressed", String(selected));
   });
   if (reason === "initial" || reason === "reset") revealActiveFilters();
+  if (reason === "initial" && !publicationsLoaded) showLinkedPaper();
   if (reason === "topic") revealActiveFilters(".pub-filters", true);
   if (reason === "person") revealActiveFilters(".pub-member-filters", true);
   const clear = document.getElementById("clear-pub-filters");
@@ -368,87 +408,42 @@ function updatePublicationMeta(visibleCount = publications.length) {
     : "";
   const countLabel = visibleCount === count
     ? `${count} publications`
-    : `${visibleCount} shown of ${count} publications`;
-  el.textContent = dateLabel
-    ? `${countLabel}. Scholar citation data last refreshed ${dateLabel}.`
-    : `${countLabel}.`;
+    : `${visibleCount} of ${count} publications`;
+  el.textContent = countLabel;
+  const source = document.getElementById("pub-update-source");
+  if (source) source.textContent = dateLabel ? `Scholar citations, ${dateLabel}` : "";
+}
+
+// Fold each record once. Typing then only compares strings.
+const publicationTexts = new WeakMap();
+function publicationText(p) {
+  if (!publicationTexts.has(p)) {
+    publicationTexts.set(p, searchableText(p.title, p.authors, p.source_members, p.venue, p.year, p.doi, arxivNumber(p),
+      p.summary, p.abstract, (p.categories || []).map(categoryLabel), p.llm_tags));
+  }
+  return publicationTexts.get(p);
 }
 
 function getFilteredPublications() {
   let filtered =
     activeFilter === "all" ? publications : publications.filter(p => p.categories?.includes(activeFilter));
 
-  if (searchQuery) {
-    const q = searchQuery.trim();
-    filtered = filtered.filter(
-      p =>
-        String(p.title || "").toLowerCase().includes(q) ||
-        String(p.abstract || "").toLowerCase().includes(q) ||
-        String(p.summary || "").toLowerCase().includes(q) ||
-        String(p.authors || "").toLowerCase().includes(q) ||
-        String(p.venue || "").toLowerCase().includes(q) ||
-        String(p.doi || "").toLowerCase().includes(q) ||
-        String(p.year || "").includes(q) ||
-        (p.source_members || []).join(" ").toLowerCase().includes(q) ||
-        (p.categories || []).map(categoryLabel).join(" ").toLowerCase().includes(q) ||
-        (p.llm_tags || []).join(" ").toLowerCase().includes(q)
-    );
-  }
+  const terms = searchTerms(searchQuery);
+  if (terms.length) filtered = filtered.filter(p => matchesTerms(publicationText(p), terms));
   if (activeMember) {
-    const target = normalizeAuthorName(activeMember);
-    const aliases = [activeMember, ...(LAB_MEMBER_ALIASES[activeMember] || [])].map(normalizeAuthorName);
-    filtered = filtered.filter(p => {
-      const members = (p.source_members || []).map(normalizeAuthorName);
-      if (members.includes(target)) return true;
-      const authors = String(p.authors || "").split(/[,;]|\band\b/i).map(normalizeAuthorName);
-      return aliases.some(alias => authors.includes(alias));
-    });
+    filtered = filtered.filter(p => p.source_members?.length ? p.source_members.includes(activeMember)
+      : String(p.authors || "").split(/[,;]|\band\b/i).some(author => isMember(author, [activeMember])));
   }
   return sortPublications(filtered);
 }
 
-function highlightAuthors(str) {
-  const pairs = LAB_MEMBERS.map(n => {
-    const parts = n.split(/\s+/);
-    const first = parts[0];
-    // Handle compound last names like "van Herten"
-    const last = parts.slice(1).join(" ") || "";
-    return { f: first.toLowerCase(), fi: first[0].toLowerCase(), l: last.toLowerCase() };
-  });
-
-  return str
-    .split(", ")
-    .map(rawName => {
-      const display = rawName.trim();
-      const norm = normalizeAuthorName(display);
-      const safeDisplay = escapeHTML(display);
-
-      // Direct alias / full match
-      let isLab = LAB_ALIAS_SET.has(norm);
-
-      if (!isLab) {
-        // Try initial + last name heuristic
-        isLab = pairs.some(p => {
-          if (!p.l) return false;
-            // Match full first + last
-          if (norm.includes(p.f) && norm.includes(p.l)) return true;
-          // Match first initial + last (supports compound last names)
-          const lastEsc = p.l.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
-          const re = new RegExp(`^${p.fi}\\s+${lastEsc}$`); // e.g. c li
-          if (re.test(norm)) return true;
-          // With optional middle initial(s)
-          const reMid = new RegExp(`^${p.fi}(?:\\s+[a-z]){0,2}\\s+${lastEsc}$`); // a h berger
-          if (reMid.test(norm)) return true;
-          return false;
-        });
-      }
-
-      return isLab ? `<span class="lab-member">${safeDisplay}</span>` : safeDisplay;
-    })
-    .join(", ");
+function highlightAuthors(authors, members = []) {
+  return authors.split(", ").map(author => isMember(author, members)
+    ? `<span class="lab-member">${escapeHTML(author)}</span>` : escapeHTML(author)).join(", ");
 }
 
-function formatAuthors(raw) {
+// Long lists keep the first three authors, the last two and everyone from the lab.
+function formatAuthors(raw, members = []) {
   if (!raw) return "";
   const list = raw.replace(/ and /g, ", ").split(",").map(a => a.trim()).filter(Boolean);
   // Some records already end in an ellipsis. Their last visible author
@@ -456,27 +451,32 @@ function formatAuthors(raw) {
   if (["...", "…"].includes(list.at(-1))) {
     return list.slice(0, -1).join(", ") + ", …";
   }
-  return list.length <= 5
-    ? list.join(", ")
-    : `${list.slice(0, 3).join(", ")}, …, ${list.slice(-2).join(", ")}`;
+  if (list.length <= 6) return list.join(", ");
+  const keep = list.map((author, i) => i < 3 || i >= list.length - 2 || isMember(author, members));
+  return list.map((author, i) => keep[i] ? author : keep[i - 1] ? "…" : "").filter(Boolean).join(", ");
 }
 
 function sortPublications(arr) {
+  // A link to one paper must show that paper first, also if others mention it.
+  const phrase = searchTerms(searchQuery).join(" ");
+  const named = new Map(!phrase ? [] : arr.map(p => {
+    const title = searchTerms(p.title).join(" ");
+    return [p, title === phrase ? 2 : Number(matchesTerms(` ${title}`, [phrase]))];
+  }));
+  const rank = p => p.promotion_rank != null && Number.isFinite(+p.promotion_rank) ? +p.promotion_rank : 9999;
+  const recent = (a, b) => (+b.year || 0) - (+a.year || 0) || (+b.citations || 0) - (+a.citations || 0);
   return [...arr].sort((a, b) => {
     if (sortConfig.field === "priority") {
-      const pa = a.promotion_rank != null && Number.isFinite(+a.promotion_rank) ? +a.promotion_rank : 9999;
-      const pb = b.promotion_rank != null && Number.isFinite(+b.promotion_rank) ? +b.promotion_rank : 9999;
-      if (pa !== pb) return sortConfig.ascending ? pa - pb : pb - pa;
-      const yearDiff = (+b.year || 0) - (+a.year || 0);
-      if (yearDiff) return yearDiff;
-      return (+b.citations || 0) - (+a.citations || 0);
+      if (phrase && named.get(a) !== named.get(b)) return named.get(b) - named.get(a);
+      return (sortConfig.ascending ? rank(a) - rank(b) : rank(b) - rank(a)) || recent(a, b);
     }
 
     let A = a[sortConfig.field] ?? "";
     let B = b[sortConfig.field] ?? "";
     if (sortConfig.field === "title") (A = A.toLowerCase()), (B = B.toLowerCase());
     if (["year", "citations"].includes(sortConfig.field)) (A = +A || 0), (B = +B || 0);
-    if (A === B) return 0;
+    // Papers of the same year keep the featured order, then the most cited first.
+    if (A === B) return rank(a) - rank(b) || recent(a, b);
     const cmp = A < B ? -1 : 1;
     return sortConfig.ascending ? cmp : -cmp;
   });
@@ -507,35 +507,39 @@ function labMemberRow(pub) {
 }
 
 function renderPublication(p, index = 0) {
-  const a = ellipsis(formatAuthors(p.authors), 180);
   const summary = ellipsis(p.summary || p.abstract, 320);
   const title = escapeHTML(p.title);
-  const venue = escapeHTML(formatVenue(p.venue));
-  const fullVenue = escapeHTML(p.venue || formatVenue(p.venue));
+  const venue = escapeHTML(p.venue);
   const thumbnail = escapeHTML(versionedImage(publicationImage(p)));
   const imageLoading = index === 0 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
   const { source, doi } = p.links;
   const isScholar = /^https?:\/\/scholar\.google\.com\//i.test(source);
   const isDOI = /^https?:\/\/(?:dx\.)?doi\.org\//i.test(source);
   const sourceLabel = isScholar ? "Scholar" : isDOI ? "DOI" : "Paper";
+  const main = source || doi || p.links.pdf;
   const duplicateDOI = isDOI && doiURL(source) === doi;
+  // A publisher address that contains the DOI opens the same page as the DOI.
+  const samePage = doi && source && !isDOI && source.toLowerCase().includes(doi.replace(/^https?:\/\/doi\.org\//i, "").toLowerCase());
+  // Always show the topic that the visitor has chosen.
+  const topics = visibleCategories(p, 3);
+  if (activeFilter !== "all" && p.categories?.includes(activeFilter) && !topics.includes(activeFilter)) topics[2] = activeFilter;
   const citationLabel = p.citations ? `${p.citations} citation${+p.citations === 1 ? "" : "s"}` : "";
   return `
     <article class="pub-item" data-categories="${escapeHTML(p.categories?.join(" ") || "other")}">
       <div class="pub-thumb"><img src="${thumbnail}" alt="" ${imageLoading} decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';"></div>
       <div class="pub-content">
         <div class="pub-topline">
-          <div class="pub-categories">${badges(visibleCategories(p, 3))}</div>
+          <div class="pub-categories">${badges(topics)}</div>
           <div class="pub-stats">
             ${p.year ? `<span>${escapeHTML(p.year)}</span>` : ""}
             ${citationLabel ? `<span>${escapeHTML(citationLabel)}</span>` : ""}
           </div>
         </div>
-        <h3 title="${title}">${title}</h3>
-        <p class="authors">${highlightAuthors(a)}</p>
+        <h3 title="${title}">${main ? `<a href="${escapeHTML(main)}" target="_blank" rel="noopener" tabindex="-1">${title}</a>` : title}</h3>
+        <p class="authors">${highlightAuthors(formatAuthors(p.authors, p.source_members), p.source_members)}</p>
         ${labMemberRow(p)}
         <div class="pub-meta">
-          <span class="venue-name" title="${fullVenue}">${venue}</span>
+          <span class="venue-name">${venue}</span>
         </div>
         ${tags(p.llm_tags)}
         ${summary ? `<p class="abstract">${escapeHTML(summary)}</p>` : ""}
@@ -543,7 +547,7 @@ function renderPublication(p, index = 0) {
           ${p.links.demo ? `<a href="${escapeHTML(p.links.demo)}" class="btn-link demo" target="_blank" rel="noopener" aria-label="Open live demo for ${title}">Demo</a>` : ""}
           ${p.links.pdf ? `<a href="${escapeHTML(p.links.pdf)}" class="btn-link pdf" target="_blank" rel="noopener" aria-label="Open PDF for ${title}">PDF</a>` : ""}
           ${doi && !duplicateDOI ? `<a href="${escapeHTML(doi)}" class="btn-link doi" target="_blank" rel="noopener" aria-label="Open DOI for ${title}">DOI</a>` : ""}
-          ${source ? `<a href="${escapeHTML(source)}" class="btn-link link" target="_blank" rel="noopener" aria-label="${sourceLabel} link for ${title}">${sourceLabel}</a>` : ""}
+          ${source && !samePage ? `<a href="${escapeHTML(source)}" class="btn-link link" target="_blank" rel="noopener" aria-label="${sourceLabel} link for ${title}">${sourceLabel}</a>` : ""}
         </div>
       </div>
     </article>`;
@@ -554,11 +558,12 @@ function renderPublications(list) {
   if (!box) return;
 
   if (!list.length) {
-    box.innerHTML = '<div class="no-results">No publications match these filters. <button type="button" class="action-button" data-reset-filters>Clear filters</button></div>';
+    box.innerHTML = '<div class="no-results"><p>No publications match your search and filters.</p><button type="button" class="action-button" data-reset-filters>Clear filters</button></div>';
     const pages = document.querySelector(".page-numbers");
     if (pages) pages.innerHTML = "";
     document.querySelector(".pagination-btn.prev")?.setAttribute("disabled", "");
     document.querySelector(".pagination-btn.next")?.setAttribute("disabled", "");
+    document.querySelector(".pagination")?.toggleAttribute("hidden", true);
     return;
   }
 
@@ -575,6 +580,8 @@ function updatePagination(total) {
   if (!pages || !prev || !next) return;
 
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
+  // One page needs no pager.
+  pages.closest(".pagination").hidden = totalPages < 2;
   // Phones show a three-page window so the pager stays on a single row.
   const max = window.matchMedia(COMPACT_PAGER).matches ? 3 : 5;
   let s = Math.max(1, currentPage - Math.floor(max / 2));

@@ -19,7 +19,24 @@
   const tracked = new WeakSet();
   let defs = null;
 
-  const sizeObserver = new ResizeObserver(entries => entries.forEach(entry => applyLens(entry.target)));
+  // Drawing a lens takes several milliseconds, so each one waits for an idle
+  // moment after the first paint. Until then the plain frosted glass shows.
+  const whenIdle = window.requestIdleCallback
+    ? run => requestIdleCallback(run, { timeout: 1500 })
+    : run => setTimeout(run, 200);
+  const waiting = new Set();
+  const drawNext = () => {
+    const [element] = waiting;
+    if (!element) return;
+    waiting.delete(element);
+    applyLens(element);
+    if (waiting.size) whenIdle(drawNext);
+  };
+  const sizeObserver = new ResizeObserver(entries => {
+    const scheduled = waiting.size > 0;
+    entries.forEach(entry => waiting.add(entry.target));
+    if (!scheduled) whenIdle(drawNext);
+  });
 
   function ensureDefs() {
     if (defs) return defs;
@@ -51,7 +68,7 @@
     const rows = height * density;
     canvas.width = columns;
     canvas.height = rows;
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext("2d", { willReadFrequently: true });
     const image = context.createImageData(columns, rows);
     const halfX = width / 2;
     const halfY = height / 2;
@@ -291,7 +308,7 @@
       draw();
     });
     if (nav && canRefract && !reducedTransparency.matches) {
-      element.style.setProperty("--label-lens", lensFilter(base, 44, 22));
+      whenIdle(() => element.style.setProperty("--label-lens", lensFilter(base, 44, 22)));
     }
 
     function select(item, immediate = false, velocity = 0) {
@@ -301,9 +318,11 @@
       aim([item.center, item.width], immediate, 23, 17, 0, speed ? [speed, 0] : null);
       rim([item.center, 0, 0], immediate, 19, 20);
     }
+    // The link whose page is loading. The lens waits there until the new page arrives.
+    let leaving = null;
     track.reset = (immediate = false) => {
       if (press?.track === track) return;
-      const focused = nav && track.items.find(item => item.node.matches(":focus-visible"));
+      const focused = nav && track.items.find(item => item.node === leaving || showsFocus(item.node));
       select(focused || track.items.find(item => item.node.matches(".active")), immediate);
     };
     function measure() {
@@ -324,17 +343,28 @@
       if (fits) track.reset(true);
     }
 
-    function follow(local, held, dy = 0) {
+    // The label under x, and the two labels around it.
+    function locate(x) {
       const items = track.items;
-      const first = items[0], last = items.at(-1);
-      const bounded = clamp(local, first.center, last.center);
+      const bounded = clamp(x, items[0].center, items.at(-1).center);
       let index = 0;
       while (index + 1 < items.length && items[index + 1].center <= bounded) index++;
       const a = items[index], b = items[index + 1] || a;
       const t = a === b ? 0 : (bounded - a.center) / (b.center - a.center);
       // Keep real hit areas intact. Split only the gap between the labels.
       const boundary = (a.center + a.width / 2 + b.center - b.width / 2) / 2;
-      const choice = bounded < boundary ? a : b;
+      return { a, b, t, index, bounded, choice: bounded < boundary ? a : b };
+    }
+    // Distance from the pointer to the lens when a drag begins. It fades to zero.
+    let gap = 0, held = null;
+    const close = spring([0], ([rest]) => {
+      gap = rest;
+      if (held?.moving) follow(held.x, true, held.dy);
+    });
+    function follow(finger, held, dy = 0) {
+      const { choice } = locate(finger);
+      const local = finger + gap;
+      const { a, b, t, index, bounded } = locate(local);
       if (reducedMotion.matches) select(choice, true);
       else if (pager) pager.drag(index + t, bounded, dy);
       else {
@@ -350,13 +380,35 @@
       }
       return choice.node;
     }
+    track.letGo = () => { held = null; close([0], true); };
     track.select = (node, speed) => select(track.items.find(item => item.node === node), false, speed);
     track.grab = x => {
+      leaving = null;
       track.stopHover?.();
       track.left = element.getBoundingClientRect().left;
-      return follow(x - track.left, true);
+      const local = x - track.left;
+      const { choice } = locate(local);
+      // A press on the label under the lens leaves the lens there until the pointer
+      // really drags. Anywhere else it answers at once, as on touch.
+      const apart = center - local;
+      const near = nav && !reducedMotion.matches && Math.abs(apart) < choice.width / 2;
+      held = { start: local, x: local, dy: 0, moving: !near };
+      close([near ? apart : 0], true);
+      if (!near) return follow(local, true);
+      rim([center, 8, 0], false, 33, 24);
+      return choice.node;
     };
-    track.drag = (x, dy) => follow(x - track.left, true, dy);
+    track.drag = (x, dy) => {
+      const local = x - track.left;
+      if (!held.moving && Math.abs(local - held.start) < 4) return locate(local).choice.node;
+      held.x = local;
+      held.dy = dy;
+      if (!held.moving) {
+        held.moving = true;
+        close([0], false, 52, 19);
+      }
+      return follow(local, true, dy);
+    };
 
     new ResizeObserver(measure).observe(element);
     if (nav) {
@@ -401,14 +453,26 @@
         track.stopHover();
         track.reset();
       });
+      element.addEventListener("click", event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = leaving = event.target.closest("a");
+        if (!link) return;
+        track.select(link);
+        // Still here much later means that the loading was stopped.
+        setTimeout(() => {
+          if (leaving !== link) return;
+          leaving = null;
+          track.reset();
+        }, 8000);
+      });
       element.addEventListener("focusin", event => {
-        if (!press && event.target.matches(":focus-visible")) {
+        if (!press && showsFocus(event.target)) {
           track.stopHover();
           track.select(event.target);
         }
       });
       element.addEventListener("focusout", () => track.reset());
-      window.addEventListener("pageshow", measure);
+      window.addEventListener("pageshow", () => { leaving = null; measure(); });
       // The Safari address bar changes viewport height throughout a scroll.
       // Recalculate horizontal label positions only on a width change.
       let viewportWidth = innerWidth;
@@ -532,6 +596,7 @@
     const { control, track, choice, dragged, id, velocity, previousFocus, touch } = press;
     const [vx, vy] = released ? velocity.release(event) : [0, 0];
     press = null;
+    track?.letGo?.();
     hoverTarget = null;
     (track?.element || control).classList.remove("glass-held");
     if (!released && control.hasPointerCapture(id)) control.releasePointerCapture(id);
@@ -545,8 +610,10 @@
     cancelClick = track?.element || control;
     if (released && track && choice) {
       const rect = track.element.getBoundingClientRect();
-      if (event.clientX >= rect.left && event.clientX <= rect.right &&
-          event.clientY >= rect.top - 10 && event.clientY <= rect.bottom + 10) {
+      // A thumb drifts off the small dot bar while its last dot is still lit.
+      const slack = track.element.closest(".top-nav") ? 10 : 44;
+      if (event.clientX >= rect.left - slack && event.clientX <= rect.right + slack &&
+          event.clientY >= rect.top - slack && event.clientY <= rect.bottom + slack) {
         if (!touch) choice.focus({ preventScroll: true });
         track.select(choice, vx);
         choice.click();
@@ -575,7 +642,7 @@
       cancelClick = null;
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const control = event.target.closest?.(BUTTON + ", " + ITEM + ", .glass-track");
-      if (!control || control.matches(":disabled")) return;
+      if (!control || control.matches(":disabled, [aria-disabled='true']")) return;
       const track = tracks.get(control.closest(".glass-track"));
       if (!track && control.matches(ITEM)) return;
       press = { control, track, id: event.pointerId, touch: event.pointerType === "touch",

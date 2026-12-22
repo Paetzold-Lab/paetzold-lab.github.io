@@ -247,6 +247,39 @@ const server = http.createServer(async (req, res) => {
     assert.ok(await page.evaluate(() => document.activeElement.matches('.pub-links a')));
     console.log('PASS: loading preserves filters and sorting, sticky results and pagination focus');
 
+    // The papers arrive above the collaborators. Whoever reloads the page down there
+    // returns to the same place, and whoever is already reading there stays.
+    for (const reloads of [true, false]) {
+      const slow = await context.newPage();
+      const place = () => slow.locator('.collab-wrapper').evaluate(row => row.getBoundingClientRect().top);
+      let before, release;
+      await slow.setViewportSize({ width: 1440, height: 789 });
+      if (reloads) {
+        await slow.goto(`${origin}/research.html`);
+        await slow.waitForSelector('.pub-item');
+        await slow.evaluate(() => window.scrollTo({ top: 1700, behavior: 'instant' }));
+        before = await place();
+      }
+      const held = new Promise(resolve => { release = resolve; });
+      await slow.route('**/data/publications.json*', async route => { await held; await route.continue(); });
+      if (reloads) await slow.reload({ waitUntil: 'domcontentloaded' });
+      else await slow.goto(`${origin}/research.html`, { waitUntil: 'domcontentloaded' });
+      await slow.waitForSelector('.footer');
+      if (!reloads) {
+        await slow.mouse.move(700, 400);
+        await slow.mouse.wheel(0, 5000);
+      }
+      await slow.waitForTimeout(400);
+      before ??= await place();
+      release();
+      await slow.waitForSelector('.pub-item');
+      await slow.waitForTimeout(300);
+      const moved = await place() - before;
+      assert.ok(Math.abs(moved) <= 1, `the page moved ${moved}px when the papers arrived${reloads ? ' after a reload' : ''}`);
+      await slow.close();
+    }
+    console.log('PASS: a reload returns to the same place, and late papers do not move the reader');
+
     // At these widths the last partially visible card used to be skipped.
     for (const width of [1100, 768]) {
       await page.setViewportSize({ width, height: 900 });
@@ -262,7 +295,7 @@ const server = http.createServer(async (req, res) => {
             const rect = card.getBoundingClientRect();
             if (rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1) visible.add(card);
           });
-          if (next.disabled) break;
+          if (next.getAttribute('aria-disabled') === 'true') break;
           next.click();
         }
         return cards.length > 0 && visible.size === cards.length;
@@ -594,7 +627,7 @@ const server = http.createServer(async (req, res) => {
     await phone.close();
     console.log('PASS: mobile touch handoff, scroll intent, preview pull and keyboard resize');
 
-    for (const width of [1440, 390]) {
+    const checkBanner = async width => {
       const autoplayContext = await browser.newContext({ reducedMotion: 'no-preference', viewport: { width, height: 1000 } });
       await autoplayContext.route('**/*', route => new URL(route.request().url()).origin === origin
         ? route.continue() : route.fulfill({ status: 200, body: '' }));
@@ -632,7 +665,54 @@ const server = http.createServer(async (req, res) => {
       }
       console.log(`PASS: all six research slides visibly rotate and loop back to the introduction at ${width}px`);
       await autoplayContext.close();
-    }
+    };
+
+    const checkGallery = async width => {
+      const context = await browser.newContext({ reducedMotion: 'no-preference', viewport: { width, height: 900 } });
+      await context.route('**/*', route => new URL(route.request().url()).origin === origin
+        ? route.continue() : route.fulfill({ status: 200, body: '' }));
+      const gallery = await context.newPage();
+      await gallery.goto(`${origin}/index.html`);
+      await gallery.waitForSelector('.pub-card');
+      await gallery.locator('.cards-scroll-wrapper').evaluate(view => view.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const speed = () => gallery.evaluate(async () => {
+        const track = document.querySelector('.gallery-track'), start = performance.now(), left = track.getBoundingClientRect().left;
+        await new Promise(resolve => setTimeout(resolve, 400));
+        return (left - track.getBoundingClientRect().left) / (performance.now() - start) * 1000;
+      });
+      const row = () => gallery.evaluate(() => {
+        const view = document.querySelector('.cards-scroll-wrapper').getBoundingClientRect();
+        const boxes = [...document.querySelectorAll('.small-card')].map(card => card.getBoundingClientRect())
+          .filter(box => box.right > view.left && box.left < view.right).sort((a, b) => a.left - b.left);
+        let edge = view.left, gap = 0;
+        for (const box of boxes) { gap = Math.max(gap, box.left - edge); edge = box.right; }
+        return { gap: Math.max(gap, view.right - edge), aligned: boxes.some(box => Math.abs(box.left - view.left) < 1.5) };
+      });
+      await gallery.waitForTimeout(2200);
+      const drifting = await speed();
+      assert.ok(drifting > 24 && drifting < 36, `gallery drifts by itself at ${width}px: ${drifting}`);
+      // Skip ahead through more than one whole loop. Cards must close the row.
+      for (let turn = 0; turn < 5; turn++) {
+        await gallery.evaluate(() => {
+          const [motion] = document.querySelector('.gallery-track').getAnimations();
+          motion.currentTime = Number(motion.currentTime) + 30000;
+        });
+        await gallery.waitForTimeout(1050);
+        assert.ok((await row()).gap < 18, `no gap in the moving gallery at ${width}px`);
+      }
+      await gallery.locator('#gallery-next').click();
+      await gallery.waitForTimeout(700);
+      assert.ok((await row()).aligned, 'the next arrow stops at the edge of a photo');
+      await gallery.locator('#gallery-toggle').click();
+      await gallery.waitForTimeout(3700);
+      assert.equal(await speed(), 0, 'the pause button keeps the gallery still');
+      await gallery.locator('#gallery-toggle').click();
+      await gallery.waitForTimeout(1500);
+      assert.ok(await speed() > 24, 'the play button starts it again');
+      console.log(`PASS: the gallery drifts, loops without gaps, steps and pauses at ${width}px`);
+      await context.close();
+    };
+    await Promise.all([1440, 390].flatMap(width => [checkBanner(width), checkGallery(width)]));
   } finally {
     await browser.close();
   }

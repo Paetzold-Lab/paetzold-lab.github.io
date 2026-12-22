@@ -1,3 +1,7 @@
-# Core publication pipeline dependencies; image/PDF enrichment additionally uses Pillow and PyMuPDF.
+# Publication pipeline. PyMuPDF, Pillow and NumPy are used for thumbnails.
 requests==2.34.2
 beautifulsoup4==4.15.0
+PyMuPDF==1.28.2
+Pillow==12.3.0
+numpy==2.2.6; python_version < "3.14"
+numpy==2.5.5; python_version >= "3.14"

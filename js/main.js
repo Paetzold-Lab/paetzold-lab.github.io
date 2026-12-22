@@ -6,6 +6,8 @@ document.addEventListener("DOMContentLoaded", () => {
   initializeCarousel();
   initializeContactForm();
   initializeGallery();
+  initializeBackButton();
+  initializeMap();
   initializeCollaboratorScrolling();
 });
 
@@ -27,20 +29,39 @@ const SEARCH_PAGES = [
 const MAX_SEARCH_RESULTS = 12;
 let searchIndexPromise = null;
 
-function highlightTerm(value, term) {
-  const text = String(value ?? "");
-  const query = String(term ?? "");
-  if (!query) return escapeHTML(text);
-  const re = new RegExp(escapeRegExp(query), "gi");
-  let lastIndex = 0;
+// Neighbouring terms, such as a first and last name, share one mark.
+function highlightTerms(value, terms) {
+  const text = String(value ?? "").normalize("NFC");
+  if (!terms.length) return escapeHTML(text);
+  const any = `(?:${[...terms].sort((a, b) => b.length - a.length).join("|")})`;
+  let last = 0;
   let output = "";
-  text.replace(re, (match, offset) => {
-    output += escapeHTML(text.slice(lastIndex, offset));
-    output += `<span class="highlight">${escapeHTML(match)}</span>`;
-    lastIndex = offset + match.length;
-    return match;
+  for (const { 0: found, index } of ` ${plainText(text)}`.matchAll(new RegExp(`${any}(?: {1,2}${any})*`, "g"))) {
+    // As in the search itself, a short term counts only at the start of a word.
+    if (found.length < 4 && /[\p{L}\p{N}]/u.test(text[index - 2] || "")) continue;
+    output += `${escapeHTML(text.slice(last, index - 1))}<mark class="highlight">${escapeHTML(text.slice(index - 1, index - 1 + found.length))}</mark>`;
+    last = index - 1 + found.length;
+  }
+  return output + escapeHTML(text.slice(last));
+}
+
+// Android's Back button closes an open dialog instead of leaving the page.
+function initializeBackButton() {
+  if (!("CloseWatcher" in window)) return;
+  let watcher = null;
+  document.addEventListener("site-modal-change", () => {
+    const dialog = document.querySelector(".overlay.active, .paper-zoom-modal.is-open, .legal-popup.active");
+    if (dialog && !watcher) {
+      watcher = new CloseWatcher();
+      watcher.onclose = () => {
+        watcher = null;
+        dialog.querySelector(".overlay-close, .paper-zoom-close, .legal-popup-close").click();
+      };
+    } else if (!dialog && watcher) {
+      watcher.destroy();
+      watcher = null;
+    }
   });
-  return output + escapeHTML(text.slice(lastIndex));
 }
 
 function openOverlay(overlay, opener) {
@@ -49,7 +70,7 @@ function openOverlay(overlay, opener) {
   overlay.removeAttribute("inert");
   overlay.classList.add("active");
   overlay.setAttribute("aria-hidden", "false");
-  document.body.classList.add("overlay-open");
+  lockPage("overlay-open");
   document.dispatchEvent(new CustomEvent("site-modal-change"));
 }
 
@@ -89,23 +110,7 @@ function initializeUI() {
       closeOverlay(activeOverlay);
       return;
     }
-    if (e.key !== "Tab") return;
-    const focusable = [...activeOverlay.querySelectorAll(
-      'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    )].filter(element => element.tabIndex >= 0 && !element.hasAttribute("inert") && element.offsetParent !== null);
-    if (!focusable.length) {
-      e.preventDefault();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (e.key === "Tab") tabInside(activeOverlay, e);
   });
 }
 
@@ -137,17 +142,31 @@ function initializeSearch() {
     openOverlay(overlay, button);
     fitSearch();
     input.focus({ preventScroll: true });
+    // Typing replaces the previous search. Its results stay until then.
+    input.select();
     getSearchIndex().catch(() => {});
   });
 
   let revision = 0;
   let loading;
+  // Read out one short sentence once typing stops, not every result.
+  const status = overlay.querySelector(".search-status");
+  let speaking;
+  function announce(message) {
+    clearTimeout(speaking);
+    speaking = setTimeout(() => { status.textContent = message; }, message ? 500 : 0);
+  }
+  function showFailure() {
+    results.innerHTML = '<p class="search-result-item is-empty">Search could not load. Check your connection, then <button type="button" class="retry-search">try again</button>.</p>';
+    announce("Search could not load.");
+  }
   const renderResults = async () => {
     const request = ++revision;
     clearTimeout(loading);
     overlay.scrollTop = 0;
     const rawQuery = input.value.trim();
     const q = rawQuery.toLowerCase();
+    announce("");
     if (!q) {
       results.innerHTML = "";
       return;
@@ -163,37 +182,40 @@ function initializeSearch() {
     try {
       index = await getSearchIndex();
     } catch {
-      if (request === revision) {
-        results.innerHTML = '<p class="search-result-item is-empty">Search could not load. Check your connection, then <button type="button" class="retry-search">try again</button>.</p>';
-      }
+      if (request === revision) showFailure();
       return;
     } finally {
       if (request === revision) clearTimeout(loading);
     }
     if (request !== revision || input.value.trim().toLowerCase() !== q) return;
 
-    const matches = index
-      .filter(p => p.searchTitle.includes(q) || p.searchContent.includes(q))
-      .sort((a, b) => Number(b.searchTitle.includes(q)) - Number(a.searchTitle.includes(q)))
-      .slice(0, MAX_SEARCH_RESULTS);
+    const terms = searchTerms(rawQuery);
+    const phrase = terms.join(" ");
+    // The page itself first, then the phrase in a title, then a title with every term.
+    const rank = title => title === phrase ? 3 : ` ${title} `.includes(` ${phrase} `) ? 2 : Number(matchesTerms(` ${title}`, terms));
+    const matches = !terms.length ? [] : index
+      .filter(p => matchesTerms(p.searchText, terms))
+      .map(p => [rank(p.searchTitle), p]).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
 
     if (!matches.length) {
+      if (index.partial) return showFailure();
       results.innerHTML = '<div class="search-result-item is-empty">No results found.</div>';
+      announce("No results found.");
       return;
     }
 
-    results.innerHTML = matches
-      .map(p => {
-        const i = p.searchContent.indexOf(q);
-        const snippet = searchExcerpt(p.content, i, rawQuery.length);
-
-        return `
+    const shown = matches.slice(0, MAX_SEARCH_RESULTS);
+    const papers = matches.filter(p => p.paper).length;
+    results.innerHTML = shown
+      .map(p => `
           <a class="search-result-item" href="${escapeHTML(p.url)}">
-            <h3>${highlightTerm(p.title, rawQuery)}</h3>
-            <p>${highlightTerm(snippet, rawQuery)}</p>
-          </a>`;
-      })
-      .join("");
+            <h3>${highlightTerms(p.title, terms)}</h3>
+            <p>${highlightTerms(searchSnippet(p, terms), terms)}</p>
+          </a>`)
+      .join("") + (matches.length > shown.length && papers ? `
+          <a class="search-result-item is-more" href="${escapeHTML(`${siteAssetPath("research.html")}?q=${encodeURIComponent(rawQuery)}`)}">See all ${papers} matching publications</a>` : "");
+    announce(matches.length > shown.length ? `Showing ${shown.length} of ${matches.length} results.`
+      : `${matches.length} result${matches.length === 1 ? "" : "s"}.`);
   };
 
   input.addEventListener("input", event => {
@@ -224,6 +246,16 @@ function initializeSearch() {
       next.focus();
     }
   });
+}
+
+// Show the words around the phrase, or around the first term if it is split up.
+// As in the search itself, a short term only counts at the start of a word.
+function searchSnippet({ content, plainContent }, terms) {
+  const text = ` ${plainContent}`;
+  const lead = terms[0].length > 3 ? "" : " ";
+  const found = text.match(lead + terms.join(" +")) || text.match(lead + terms[0]);
+  if (!found) return searchExcerpt(content, -1, 0);
+  return searchExcerpt(content, found.index + lead.length - 1, found[0].length - lead.length);
 }
 
 // Preserve the whole match, cutting the surrounding text at nearby word breaks.
@@ -257,7 +289,15 @@ async function getSearchIndex() {
 async function buildSearchIndex() {
   // Start the largest request alongside the page fragments.
   const papers = loadPublicationData()
-    .then(({ publications }) => publications.map(publicationSearchEntry))
+    .then(async ({ publications }) => {
+      const entries = [];
+      for (const paper of publications) {
+        // All abstracts in one go would hold up the opening window on a phone.
+        if (entries.length % 24 === 0) await new Promise(resolve => setTimeout(resolve));
+        entries.push(publicationSearchEntry(paper));
+      }
+      return entries;
+    })
     .catch(() => []);
   const pageIndex = (
     await Promise.all(
@@ -267,11 +307,12 @@ async function buildSearchIndex() {
           if (!r.ok) return null;
           const html = await r.text();
           const doc = new DOMParser().parseFromString(html, "text/html");
-          doc.querySelectorAll("script, style, template, noscript").forEach(node => node.remove());
+          // Controls are not content: the list of filters names every member.
+          doc.querySelectorAll("script, style, template, noscript, button, select, .pub-controls").forEach(node => node.remove());
           return normalizeSearchEntry({
-            title: doc.title || page,
+            title: page === "index.html" ? "Home" : (doc.title || page).replace(/ - Paetzold Lab$/, ""),
             url: siteAssetPath(page),
-            content: (doc.querySelector("main") || doc.body).textContent.replace(/\s+/g, " ").trim()
+            content: `${doc.querySelector('meta[name="description"]')?.content || ""} ${(doc.querySelector("main") || doc.body).textContent}`
           });
         } catch {
           return null;
@@ -284,12 +325,16 @@ async function buildSearchIndex() {
   const index = [...pageIndex, ...publicationIndex];
   if (!index.length) throw new Error("Search is unavailable");
   // Partial results can still be useful, but a later search should retry missing data.
-  if (pageIndex.length !== SEARCH_PAGES.length || !publicationIndex.length) searchIndexPromise = null;
+  if (pageIndex.length !== SEARCH_PAGES.length || !publicationIndex.length) {
+    searchIndexPromise = null;
+    index.partial = true;
+  }
   return index;
 }
 
 function publicationSearchEntry(p) {
   return normalizeSearchEntry({
+    paper: true,
     title: p.title,
     url: `${siteAssetPath("research.html")}?q=${encodeURIComponent(p.title || "")}`,
     content: [
@@ -299,6 +344,7 @@ function publicationSearchEntry(p) {
       p.summary,
       p.abstract,
       p.doi,
+      arxivNumber(p),
       (p.source_members || []).join(" "),
       (p.categories || []).map(categoryLabel).join(" "),
       (p.llm_tags || []).join(" ")
@@ -308,13 +354,15 @@ function publicationSearchEntry(p) {
 
 function normalizeSearchEntry(entry) {
   const title = String(entry.title || "Untitled").replace(/\s+/g, " ").trim();
-  const content = String(entry.content || "").replace(/\s+/g, " ").trim();
+  const content = String(entry.content || "").replace(/\s+/g, " ").trim().normalize("NFC");
   return {
     title,
     content,
     url: entry.url,
-    searchTitle: title.toLowerCase(),
-    searchContent: content.toLowerCase()
+    paper: Boolean(entry.paper),
+    plainContent: plainText(content),
+    searchTitle: plainText(title).split(/ +/).join(" ").trim(),
+    searchText: searchableText(title, content)
   };
 }
 
@@ -341,7 +389,7 @@ function initializeCarousel() {
   const indicators = document.getElementById("carousel-indicators");
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const transform = position => `translateX(${-100 * position}%)`;
-  let motion, fade, controlPointer;
+  let motion, fades = [], controlPointer;
   // Keep the real slides on either side of the finger, including across the
   // loop. No cloned links, extra focus targets, or empty space at either end.
   function arrange(position) {
@@ -356,9 +404,16 @@ function initializeCarousel() {
       motion.cancel();
       motion = null;
     }
-    fade?.cancel();
-    fade = null;
+    fades.forEach(fade => fade.cancel());
+    fades = [];
     slides.forEach(slide => { slide.style.transform = ""; });
+  }
+  // Every slide that can be seen now, in page widths from the left edge.
+  function onScreen() {
+    const box = carousel.getBoundingClientRect();
+    return slides.map((slide, i) => ({ slide, i, opacity: Number(getComputedStyle(slide).opacity),
+      x: (slide.getBoundingClientRect().left - box.left) / box.width }))
+      .filter(({ x, opacity }) => Math.abs(x) < .999 && opacity > .01);
   }
   function currentPosition() {
     if (!motion) return idx;
@@ -367,7 +422,7 @@ function initializeCarousel() {
   }
 
   // Percentage transforms keep the animation valid through a resize.
-  function settle(from, velocity) {
+  function settle(from, velocity, calm) {
     const d = from - idx;
     if (!wrap.animate || Math.abs(d) < .0001 || reduced.matches) return;
     arrange((idx + from) / 2);
@@ -375,29 +430,30 @@ function initializeCarousel() {
     const limit = Math.min(6, Math.abs(d) * 30);
     // Limit overshoot in physical space on wide banners, where even a
     // small fraction of a page can reveal a strip of the adjacent slide.
-    const frequency = wrap.clientWidth > 768 ? 8 : 11;
+    const [frequency, damping] = calm ? [4, 10] : [wrap.clientWidth > 768 ? 8 : 11, 18];
     motion = releaseSpring(wrap, d, Math.max(-limit, Math.min(limit, velocity)),
-      offset => ({ transform: transform(idx + offset) }), frequency);
+      offset => ({ transform: transform(idx + offset) }), frequency, damping);
     motion.onfinish = clearMotion;
   }
 
-  const update = (index, from = currentPosition(), velocity = 0, jump = false) => {
-    const previous = idx;
+  const update = (index, from = currentPosition(), velocity = 0, jump = false, calm = false) => {
+    const seen = jump && !reduced.matches ? onScreen() : [];
     idx = (index + slides.length) % slides.length;
     clearMotion();
     wrap.style.transform = transform(idx);
     // Only a direct jump between distant dots needs a fade. When a swipe
     // reverses an unfinished transition, the old target may be offscreen.
     if (jump) {
-      if (!reduced.matches) {
-        const offset = transform(previous - idx);
-        fade = slides[previous].animate?.([
-          { transform: offset, zIndex: 3, opacity: 1 },
-          { transform: offset, zIndex: 3, opacity: 0 }
-        ], { duration: 300, easing: "cubic-bezier(.32, 0, .18, 1)" });
-      }
+      // Fade out exactly the picture that was there, even halfway through a turn.
+      fades = seen.filter(({ i }) => i !== idx).map(({ slide, i, x, opacity }) => {
+        const place = { transform: transform(i - idx - x), zIndex: opacity < 1 ? 4 : 3 };
+        const fade = slide.animate([{ ...place, opacity }, { ...place, opacity: 0 }],
+          { duration: 300, easing: "cubic-bezier(.32, 0, .18, 1)" });
+        fade.onfinish = () => { fades = fades.filter(other => other !== fade); };
+        return fade;
+      });
     } else {
-      settle(from + idx - index, velocity);
+      settle(from + idx - index, velocity, calm);
     }
     slides.forEach((slide, i) => {
       slide.classList.toggle("active", i === idx);
@@ -411,8 +467,21 @@ function initializeCarousel() {
       dot.classList.toggle("active", i === idx);
       dot.setAttribute("aria-current", String(i === idx));
     });
+    if (document.readyState === "complete") prepare();
   };
+  // Lazy figures in a clipped slide are only requested once the slide moves in.
+  // Ask for the neighbours early so that no slide arrives with empty frames.
+  function prepare() {
+    for (const by of [1, slides.length - 1]) {
+      slides[(idx + by) % slides.length].querySelectorAll?.('img[loading="lazy"]')
+        .forEach(img => { img.loading = "eager"; });
+    }
+  }
+  window.addEventListener?.("load", prepare, { signal });
   const canHover = window.matchMedia("(hover: hover)");
+  // Safari updates :hover later than it sends these events, so remember them instead.
+  let hovering = canHover.matches && carousel.matches(":hover");
+  let inView = true;
   const sync = () => {
     stop();
     const paused = wrap.carouselPaused || reduced.matches;
@@ -423,17 +492,16 @@ function initializeCarousel() {
     }
     // Safari can keep :hover after a tap. Pause for a real mouse or
     // keyboard focus without treating a finger lift as a lingering hover.
-    const hovering = canHover.matches && carousel.matches(":hover");
     const focused = carousel.contains(document.activeElement) &&
-      document.activeElement.matches?.(":focus-visible") !== false;
+      showsFocus(document.activeElement);
     const active = !gesture && controlPointer == null && !paused && slides.length > 1 && !document.hidden &&
-      !hovering && !focused &&
+      inView && !hovering && !focused &&
       !document.querySelector(".overlay.active, .paper-zoom-modal.is-open, .legal-popup.active");
     wrap.setAttribute("aria-live", active ? "off" : "polite");
-    if (active) timer = setInterval(() => update(idx + 1), 8000);
+    if (active) timer = setInterval(() => update(idx + 1, idx, 0, false, true), 8000);
   };
   const goTo = (index, jump = false) => {
-    if (!gesture) update(index, currentPosition(), 0, jump);
+    if (!gesture) update(index, currentPosition(), motion?.velocity?.() || 0, jump || fades.length > 0, true);
     sync();
   };
   dots.forEach((dot, i) => dot.addEventListener("click", () => goTo(i, Math.abs(i - idx) > 1), { signal }));
@@ -444,8 +512,23 @@ function initializeCarousel() {
     wrap.carouselPaused = !wrap.carouselPaused;
     sync();
   }, { signal });
-  carousel.addEventListener("mouseenter", sync, { signal });
-  carousel.addEventListener("mouseleave", sync, { signal });
+  for (const type of ["pointerenter", "pointerleave"]) {
+    carousel.addEventListener(type, event => {
+      if (event.pointerType === "touch") return;
+      hovering = type === "pointerenter";
+      sync();
+    }, { signal });
+  }
+  if (window.IntersectionObserver) {
+    const watcher = new IntersectionObserver(entries => {
+      const visible = entries.at(-1).isIntersecting;
+      if (visible === inView) return;
+      inView = visible;
+      sync();
+    }, { threshold: .2 });
+    watcher.observe(carousel);
+    signal.addEventListener("abort", () => watcher.disconnect());
+  }
   carousel.addEventListener("focusin", sync, { signal });
   carousel.addEventListener("focusout", () => queueMicrotask(sync), { signal });
   document.addEventListener("visibilitychange", () => {
@@ -464,9 +547,12 @@ function initializeCarousel() {
   }, { signal });
   carousel.addEventListener("keydown", event => {
     if (!event.target.closest(".carousel-indicators, .carousel-arrow, #carousel-pause")) return;
+    // A held key repeats about 30 times a second, faster than seven slides can follow.
+    if (event.repeat && event.key === "Enter") return event.preventDefault();
     if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.isComposing) return;
     if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
     event.preventDefault();
+    if (event.repeat && Math.abs(currentPosition() - idx) > .3) return;
     goTo(idx + (event.key === "ArrowRight" ? 1 : -1));
     if (event.target.closest(".dot")) dots[idx]?.focus({ preventScroll: true });
   }, { signal });
@@ -491,7 +577,7 @@ function initializeCarousel() {
       arrange(start);
       wrap.style.transform = transform(start);
     }
-    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY,
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, anchor: event.clientX,
       start, width, position: start, touch: event.pointerType === "touch", velocity: pointerVelocity(event) };
   }, { signal });
 
@@ -499,25 +585,29 @@ function initializeCarousel() {
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
     if (!gesture.panning) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) { gesture.anchor = event.clientX; return; }
       // Lock the first clear direction. Don't turn a vertical scroll into a
       // page change when the finger curves just before Safari takes over.
       if (Math.abs(dx) <= Math.abs(dy) * 1.12) {
         if (gesture.touch && Math.abs(dy) >= 8) {
           suppressClick = true;
           cancel(event);
+        } else {
+          gesture.anchor = event.clientX;
         }
         return;
       }
       gesture.panning = true;
       suppressClick = true;
-      fade?.cancel();
+      fades.forEach(fade => fade.cancel());
+      fades = [];
       if (event.type === "pointermove") carousel.setPointerCapture(event.pointerId);
       wrap.classList.add("is-panning");
       arrange(gesture.start);
     }
     if (event.type === "pointermove") gesture.velocity.move(event);
-    gesture.position = gesture.start - dx / gesture.width;
+    // Count from where the sideways movement began, so the slide never jumps to the pointer.
+    gesture.position = gesture.start - (event.clientX - gesture.anchor) / gesture.width;
     if (reduced.matches) return;
     wrap.style.transform = transform(gesture.position);
     indicators?.dispatchEvent(new CustomEvent("slide-pan", { detail: gesture.position }));
@@ -684,6 +774,7 @@ function initializeContactForm() {
       status.textContent = "Please wait a moment, then send your message.";
       return;
     }
+    const refocus = document.activeElement === button;
     pending = true;
     button.disabled = true;
     button.textContent = "Sending…";
@@ -697,6 +788,12 @@ function initializeContactForm() {
       } else {
         status.textContent = "Thank you. Your message has been received.";
         form.reset();
+        // Safari keeps the labels raised when a script empties the fields.
+        form.querySelectorAll("label").forEach(label => {
+          label.style.transform = "none";
+          label.getBoundingClientRect();
+          label.style.transform = "";
+        });
       }
     } catch {
       status.textContent = "We could not confirm delivery. Your message is still here. Please try again.";
@@ -705,25 +802,68 @@ function initializeContactForm() {
       button.disabled = false;
       button.replaceChildren(...buttonContents);
       form.removeAttribute("aria-busy");
+      if (refocus && document.activeElement === document.body) button.focus({ preventScroll: true });
     }
   });
 }
 
-function initializeHorizontalScroller(container, prev, next) {
+// `takeOver` lets the moving gallery answer the arrows. It returns true while
+// the row has no ends.
+function initializeHorizontalScroller(container, prev, next, takeOver = () => false) {
   if (!container || !prev || !next) return;
+  const limit = () => container.scrollWidth - container.clientWidth;
   const sync = () => {
     // Leave room for fractional pixels and scroll-snap padding at either edge.
-    prev.disabled = container.scrollLeft <= 8;
-    next.disabled = container.scrollLeft >= container.scrollWidth - container.clientWidth - 8;
+    // Unlike disabled, aria-disabled lets a button keep the keyboard focus.
+    const endless = takeOver();
+    prev.setAttribute("aria-disabled", String(!endless && container.scrollLeft <= 8));
+    next.setAttribute("aria-disabled", String(!endless && container.scrollLeft >= limit() - 8));
   };
-  // Step by whole cards. Rapid presses continue from the last requested
-  // position, even while the browser is still easing into it.
-  let goal = null;
-  const release = () => { goal = null; };
+
+  // One spring carries all presses. Another press moves its goal and keeps the
+  // speed, where the browser's smooth scrolling would slow down and start again.
+  const RATE = 18;
+  let goal = null, x = 0, speed = 0, frame = 0, last = 0;
+  const jump = left => container.scrollTo({ left, behavior: "instant" });
+  const release = () => {
+    cancelAnimationFrame(frame);
+    goal = null;
+    container.style.scrollSnapType = "";
+  };
+  const tick = now => {
+    const time = Math.min(.05, Math.max(0, now - last) / 1000);
+    last = now;
+    const gap = x - goal, push = speed + RATE * gap, decay = Math.exp(-RATE * time);
+    x = goal + (gap + push * time) * decay;
+    speed = (speed - RATE * push * time) * decay;
+    if (Math.abs(x - goal) < .5 && Math.abs(speed) < 30) {
+      jump(goal);
+      release();
+      return;
+    }
+    jump(x);
+    frame = requestAnimationFrame(tick);
+  };
+  const glide = left => {
+    const target = Math.max(0, Math.min(limit(), left));
+    if (isReducedMotion()) {
+      jump(target);
+      return;
+    }
+    if (goal === null) {
+      x = container.scrollLeft;
+      speed = 0;
+      last = performance.now();
+      container.style.scrollSnapType = "none";
+      frame = requestAnimationFrame(tick);
+    }
+    goal = target;
+  };
   const move = direction => {
+    if (takeOver(direction)) return;
     const cards = [...container.querySelectorAll(".pub-card, .small-card, .collab-item")];
     if (!cards.length) return;
-    const max = container.scrollWidth - container.clientWidth;
+    const max = limit();
     const current = goal ?? container.scrollLeft;
     // Match the CSS snap positions, including the centred collaborator cards
     // on phones. A viewport-sized step can skip a partially visible card.
@@ -732,17 +872,39 @@ function initializeHorizontalScroller(container, prev, next) {
     const stops = cards.map(card => centered
       ? card.offsetLeft + (card.offsetWidth - container.clientWidth) / 2
       : card.offsetLeft - first);
+    // A last step of a few pixels would look like a dead button.
+    while (stops.length && max - stops.at(-1) < 40) stops.pop();
     stops.unshift(0);
     stops.push(max);
     if (direction < 0) stops.reverse();
     const target = stops.find(x => x >= 0 && x <= max && direction * (x - current) > 8);
-    if (target == null) return;
-    goal = target;
-    container.scrollTo({ left: goal, behavior: isReducedMotion() ? "instant" : "smooth" });
+    if (target != null) glide(target);
   };
-  for (const type of ["pointerdown", "wheel", "keydown", "scrollend"]) {
+  for (const type of ["pointerdown", "wheel", "keydown"]) {
     container.addEventListener(type, release, { passive: true });
   }
+  // Snapping pulls a partly visible card back after the browser reveals it, so
+  // finish the job once the browser's own focus scroll is done.
+  container.addEventListener("focusin", event => {
+    const card = event.target.closest(".pub-card, .small-card, .collab-item");
+    if (!card || takeOver() || !showsFocus(event.target)) return;
+    requestAnimationFrame(() => {
+      const box = card.getBoundingClientRect(), view = container.getBoundingClientRect();
+      if (box.left >= view.left - 1 && box.right <= view.right + 1) return;
+      const first = container.querySelector(".pub-card, .small-card, .collab-item");
+      glide(getComputedStyle(card).scrollSnapAlign === "center"
+        ? card.offsetLeft + (card.offsetWidth - container.clientWidth) / 2
+        : card.offsetLeft - first.offsetLeft);
+    });
+  });
+  // Pulling the row with the mouse is not a click on the card under it.
+  let pressed = null;
+  container.addEventListener("pointerdown", event => { pressed = event; }, { passive: true });
+  container.addEventListener("click", event => {
+    if (!event.detail || pressed?.pointerType !== "mouse" || Math.abs(event.clientX - pressed.clientX) < 16) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
   prev.addEventListener("click", () => move(-1));
   next.addEventListener("click", () => move(1));
   container.addEventListener("scroll", sync, { passive: true });
@@ -750,14 +912,268 @@ function initializeHorizontalScroller(container, prev, next) {
   if ("ResizeObserver" in window) new ResizeObserver(() => { release(); sync(); }).observe(container);
   window.addEventListener("resize", sync, { passive: true });
   sync();
+  return sync;
 }
 
+/* The lab gallery drifts by itself. The movement is a compositor animation on
+   the track, so it stays even at sub-pixel speeds and while the page is busy.
+   Swipes, wheels and keys keep the browser's own scrolling on the container,
+   and neither side writes to the other during a gesture. Cards that have left
+   one end are moved to the other, so the loop needs no cloned buttons. */
+const GALLERY_SPEED = 30; // CSS pixels per second: one device pixel per frame at 60 Hz on a Retina screen
+const GALLERY_ROOM = 40000; // spare scroll range at either end; css/style.css uses the same value
+
 function initializeGallery() {
-  const wrap = document.querySelector(".cards-scroll-wrapper.infinite-scroll");
-  if (!wrap || wrap.dataset.galleryInitialized) return;
-  wrap.dataset.galleryInitialized = "true";
-  wrap.classList.add("is-static");
-  initializeHorizontalScroller(wrap, document.getElementById("gallery-prev"), document.getElementById("gallery-next"));
+  const view = document.querySelector(".cards-scroll-wrapper.infinite-scroll");
+  const track = view?.querySelector(".gallery-track");
+  if (!track || view.dataset.galleryInitialized) return;
+  view.dataset.galleryInitialized = "true";
+  const cards = [...track.querySelectorAll(".small-card")];
+  const toggle = document.getElementById("gallery-toggle");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let moving = false; // otherwise a plain scroller with two ends
+  let lefts = [], widths = [], loop = 0;
+  let offset = 0; // resting translateX of the track
+  let motion = null, goal = null, ownScroll = 0, arranging, resting;
+
+  const liveOffset = () => motion ? new DOMMatrixReadOnly(getComputedStyle(track).transform).m41 : offset;
+  // How far along the endless row the left edge of the view is.
+  const position = (shift = liveOffset()) => view.scrollLeft - GALLERY_ROOM - shift;
+  const shiftTo = x => ({ transform: `translateX(${x}px)` });
+  const wholePixel = x => Math.round(x * devicePixelRatio) / devicePixelRatio;
+  // Join the current frame, so taking over a moving row never skips a beat.
+  const begin = run => {
+    run.startTime = document.timeline.currentTime;
+    return run;
+  };
+
+  function scrollTo(x) {
+    view.scrollLeft = x;
+    ownScroll = view.scrollLeft;
+  }
+  function place(x) {
+    offset = x;
+    track.style.transform = shiftTo(x).transform;
+  }
+
+  // Show every card at the turn of the loop nearest to the view. A card only
+  // changes sides while it is far out of sight.
+  function arrange() {
+    const middle = position() + view.clientWidth / 2;
+    cards.forEach((card, i) => {
+      const turn = Math.round((middle - lefts[i] - widths[i] / 2) / loop);
+      const translate = turn ? `${turn * loop}px` : "";
+      if (card.style.translate !== translate) card.style.translate = translate;
+    });
+  }
+
+  function freeze() {
+    if (!motion) return;
+    const x = liveOffset();
+    motion.onfinish = null;
+    motion.cancel();
+    motion = null;
+    clearInterval(arranging);
+    place(wholePixel(x)); // captions stay sharp at rest
+  }
+
+  // Gather speed over the first stretch, then hold it exactly.
+  function drift(ramp = 1200) {
+    clearTimeout(resting);
+    if (!moving || motion?.drifting || holds.size) return;
+    freeze();
+    goal = null;
+    // Stay away from the ends of the scroll range. The track takes up the
+    // difference, so nothing moves on screen.
+    const spare = GALLERY_ROOM - view.scrollLeft;
+    if (Math.abs(spare) > GALLERY_ROOM / 2) {
+      const before = view.scrollLeft;
+      scrollTo(GALLERY_ROOM);
+      place(offset + ownScroll - before);
+    }
+    arrange();
+    const steady = 600000;
+    const start = offset;
+    const eased = start - GALLERY_SPEED * ramp / 2000;
+    const run = begin(track.animate([
+      { ...shiftTo(start), easing: "cubic-bezier(.3333, 0, .6667, .3333)" },
+      { ...shiftTo(eased), offset: ramp / (ramp + steady), easing: "linear" },
+      shiftTo(eased - GALLERY_SPEED * steady / 1000)
+    ], { duration: ramp + steady, fill: "forwards" }));
+    run.velocity = () => -GALLERY_SPEED * (ramp ? Math.min(1, run.currentTime / ramp) : 1);
+    run.onfinish = () => { freeze(); drift(0); };
+    run.drifting = true;
+    motion = run;
+    arranging = setInterval(arrange, 1000);
+  }
+
+  // Come to rest over a few pixels instead of stopping dead.
+  function settle() {
+    if (!motion?.drifting) return;
+    const from = liveOffset();
+    const to = wholePixel(from + motion.velocity() * .225);
+    freeze();
+    place(to);
+    motion = begin(track.animate([shiftTo(from), shiftTo(to)], { duration: 450, easing: "cubic-bezier(.3333, .6667, .6667, 1)" }));
+    motion.onfinish = () => { motion = null; };
+  }
+
+  // Every reason to stand still. The row moves again once the last is gone.
+  const holds = new Set(["offscreen"]);
+  const timers = {};
+  function hold(reason, { soft = false, until = 0 } = {}) {
+    holds.add(reason);
+    clearTimeout(resting);
+    clearTimeout(timers[reason]);
+    if (until) timers[reason] = setTimeout(() => release(reason, 0), until);
+    if (soft) settle();
+    else freeze();
+  }
+  function release(reason, delay = 500) {
+    clearTimeout(timers[reason]);
+    if (!holds.delete(reason) || holds.size) return;
+    clearTimeout(resting);
+    resting = setTimeout(drift, delay);
+  }
+
+  // Arrows travel to the next card. Rapid presses add up, and each continues
+  // from where the row is and how fast it is already moving.
+  function step(direction) {
+    if (!moving || !direction) return moving;
+    const from = liveOffset();
+    const velocity = motion?.velocity?.() || 0;
+    const start = goal ?? position(from);
+    const turn = Math.floor(start / loop);
+    const stops = [turn - 1, turn, turn + 1].flatMap(n => lefts.map(left => left + n * loop));
+    goal = direction > 0 ? stops.find(stop => stop > start + 8) : stops.reverse().find(stop => stop < start - 8);
+    const to = wholePixel(view.scrollLeft - GALLERY_ROOM - goal);
+    hold("arrow", { until: 3500 });
+    place(to);
+    const run = begin(releaseSpring(track, from - to, velocity, x => shiftTo(to + x), 8));
+    run.onfinish = () => { motion = null; arrange(); };
+    motion = run;
+    (function follow() {
+      if (motion !== run) return;
+      arrange();
+      requestAnimationFrame(follow);
+    })();
+    return true;
+  }
+
+  function measure() {
+    const share = loop ? (moving ? position() : view.scrollLeft) / loop : 0;
+    const drifting = motion?.drifting;
+    freeze();
+    cards.forEach(card => { card.style.translate = ""; });
+    const boxes = cards.map(card => card.getBoundingClientRect());
+    lefts = boxes.map(box => box.left - boxes[0].left);
+    widths = boxes.map(box => box.width);
+    loop = lefts.at(-1) + widths.at(-1) + (parseFloat(getComputedStyle(cards[0]).marginRight) || 0);
+    // Visitors who prefer less motion, and screens wider than the row, keep
+    // the plain scroller.
+    const was = moving;
+    moving = !reduced.matches && CSS.supports("translate", "1px") && loop > view.clientWidth + Math.max(...widths);
+    view.classList.toggle("is-moving", moving);
+    if (toggle) toggle.hidden = !moving;
+    goal = null;
+    if (moving) {
+      if (!was) scrollTo(GALLERY_ROOM);
+      place(wholePixel(view.scrollLeft - GALLERY_ROOM - share * loop));
+      arrange();
+      if (drifting) drift(0);
+      else release("static");
+    } else {
+      hold("static");
+      track.style.transform = "";
+      offset = 0;
+      if (was) view.scrollLeft = (share - Math.floor(share)) * loop;
+    }
+    syncArrows?.();
+  }
+
+  const syncArrows = initializeHorizontalScroller(view, document.getElementById("gallery-prev"),
+    document.getElementById("gallery-next"), step);
+  measure();
+
+  // A mouse that rests while the page scrolls underneath is not a visit.
+  let entered = null;
+  view.addEventListener("pointerenter", event => { entered = event; });
+  view.addEventListener("pointermove", event => {
+    if (event.pointerType === "touch" || holds.has("hover") || !entered) return;
+    if (Math.abs(event.clientX - entered.clientX) + Math.abs(event.clientY - entered.clientY) > 3) hold("hover", { soft: true });
+  }, { passive: true });
+  view.addEventListener("pointerleave", () => release("hover", 350));
+  // Stop under the finger at once, then leave the swipe to the browser. Touch
+  // events, unlike pointer events, also report the lift after a swipe.
+  view.addEventListener("touchstart", () => hold("touch"), { passive: true });
+  for (const type of ["touchend", "touchcancel"]) {
+    view.addEventListener(type, event => {
+      // Other fingers may still rest beside the row. Their lift is not reported here.
+      if (![...event.touches].some(touch => view.contains(touch.target))) release("touch", 2500);
+    }, { passive: true });
+  }
+  view.addEventListener("wheel", event => {
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) hold("scroll", { until: 2500 });
+  }, { passive: true });
+  view.addEventListener("scroll", () => {
+    if (!moving || Math.abs(view.scrollLeft - ownScroll) < 1) return;
+    goal = null;
+    hold("scroll", { until: 2500 });
+    arrange();
+  }, { passive: true });
+  view.addEventListener("focusin", event => {
+    if (!showsFocus(event.target)) return;
+    hold("focus");
+    // The browser is content with a slice of the photo. After an enlarged photo the page stays where it is.
+    if (moving && event.target !== view && !holds.has("modal")) requestAnimationFrame(() => event.target.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  });
+  view.addEventListener("focusout", () => release("focus"));
+  // Someone who moves the pointer no longer needs the focus ring to stand still.
+  // Safari also reports a resting mouse when the page scrolls below it.
+  let pointer = null;
+  document.addEventListener("pointermove", event => {
+    if (pointer && (event.screenX !== pointer.screenX || event.screenY !== pointer.screenY)) release("focus");
+    pointer = event;
+  }, { passive: true });
+  document.addEventListener("site-modal-change", () => {
+    if (document.querySelector(".overlay.active, .paper-zoom-modal.is-open, .legal-popup.active")) hold("modal");
+    else release("modal", 900);
+  });
+  document.addEventListener("visibilitychange", () => document.hidden ? hold("hidden") : release("hidden"));
+  toggle?.addEventListener("click", () => {
+    const paused = !holds.has("visitor");
+    if (paused) hold("visitor", { soft: true });
+    else release("visitor", 0);
+    toggle.classList.toggle("is-paused", paused);
+    toggle.setAttribute("aria-label", paused ? "Play gallery" : "Pause gallery");
+  });
+  reduced.addEventListener("change", measure);
+  // Safari can resize the photos one layout later than the row, so watch both.
+  const sizes = new ResizeObserver(measure);
+  [view, ...cards].forEach(element => sizes.observe(element));
+  // Load the row shortly before it is needed, so no card drifts in empty.
+  new IntersectionObserver((entries, observer) => {
+    if (!entries.at(-1).isIntersecting) return;
+    track.querySelectorAll("img").forEach(img => { img.loading = "eager"; });
+    observer.disconnect();
+  }, { rootMargin: "600px 0px" }).observe(view);
+  new IntersectionObserver(entries => {
+    if (entries.at(-1).isIntersecting) release("offscreen", 600);
+    else hold("offscreen");
+  }, { threshold: .3 }).observe(view);
+}
+
+// The map is far down the homepage, but Chromium loads lazy frames from as far
+// as 2500 pixels away. Wait until somebody comes near it.
+function initializeMap() {
+  const map = document.querySelector("iframe[data-src]");
+  if (!map) return;
+  new IntersectionObserver((entries, observer) => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    observer.disconnect();
+    // Setting src would add a step to the history, so Back would seem to do nothing.
+    map.contentWindow.location.replace(map.dataset.src);
+  }, { rootMargin: "800px 0px" }).observe(map);
 }
 
 function initializeCollaboratorScrolling() {

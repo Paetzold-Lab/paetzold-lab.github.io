@@ -44,7 +44,7 @@ for path, page in pages.items():
                 errors.append(f'{label}: missing {raw}')
             elif url.fragment and target in pages and not any(a.get('id') == url.fragment for _, a in pages[target].tags):
                 errors.append(f'{label}: missing anchor {raw}')
-            if url.path.endswith(('.css', '.js')) and url.query != f'v={VERSION}':
+            if url.path.endswith(('.css', '.js', '.json')) and url.query != f'v={VERSION}':
                 errors.append(f'{label}: stale cache token {raw}')
         if tag == 'img' and not all(attr in attrs for attr in ('alt', 'width', 'height')):
             errors.append(f'{label}: image needs alt text and dimensions: {attrs.get("src")}')

@@ -9,29 +9,29 @@ const HERO_PUBLICATION_IDS = [
 
 const HERO_IMAGE_SETS = {
   auto_482c89c131: [
-    { src: "./images/publications/hero/auto_482c89c131-primary.jpg", label: "Light-sheet microscopy task examples" },
-    { src: "./images/publications/hero/auto_482c89c131-results.jpg", label: "Few-shot task performance" }
+    { src: "./images/publications/hero/auto_482c89c131-primary.webp", label: "Light-sheet microscopy task examples" },
+    { src: "./images/publications/hero/auto_482c89c131-results.webp", label: "Few-shot task performance" }
   ],
   auto_09034b913d: [
-    { src: "./images/publications/hero/auto_09034b913d-primary.jpg", label: "Gradient surgery visual analysis" },
-    { src: "./images/publications/hero/auto_09034b913d-gradient.jpg", label: "Gradient dynamics curves" }
+    { src: "./images/publications/hero/auto_09034b913d-primary.webp", label: "Gradient surgery visual analysis" },
+    { src: "./images/publications/hero/auto_09034b913d-gradient.webp", label: "Gradient dynamics curves" }
   ],
   auto_74ca8cdcb0: [
-    { src: "./images/publications/hero/auto_74ca8cdcb0-primary.jpg", label: "VERITAS architecture and evidence flow" },
-    { src: "./images/publications/hero/auto_74ca8cdcb0-provenance.jpg", label: "Artifact provenance graph" }
+    { src: "./images/publications/hero/auto_74ca8cdcb0-primary.webp", label: "VERITAS architecture and evidence flow" },
+    { src: "./images/publications/hero/auto_74ca8cdcb0-provenance.webp", label: "Artifact provenance graph" }
   ],
   auto_82686f45e6: [
-    { src: "./images/publications/hero/auto_82686f45e6-primary.jpg", label: "Biplanar DSA-to-CTA registration geometry" },
-    { src: "./images/publications/hero/auto_82686f45e6-method.jpg", label: "GeoReg method overview" }
+    { src: "./images/publications/hero/auto_82686f45e6-primary.webp", label: "Biplanar DSA-to-CTA registration geometry" },
+    { src: "./images/publications/hero/auto_82686f45e6-method.webp", label: "GeoReg method overview" }
   ],
   auto_ebdd832b58: [
-    { src: "./images/publications/hero/auto_ebdd832b58-primary.jpg", label: "MELD overview", position: "right center" },
-    { src: "./images/publications/hero/auto_ebdd832b58-umap.jpg", label: "Generator separability embedding" }
+    { src: "./images/publications/hero/auto_ebdd832b58-primary.webp", label: "MELD overview" },
+    { src: "./images/publications/hero/auto_ebdd832b58-umap.webp", label: "Generator separability embedding" }
   ],
   auto_6295fd2b61: [
-    { src: "./images/publications/hero/auto_6295fd2b61-primary.jpg", label: "Synthetic vasculature reasoning framework" },
-    { src: "./images/publications/hero/auto_6295fd2b61-pathology.jpg", label: "Synthetic DR pathologies" },
-    { src: "./images/publications/hero/auto_6295fd2b61-reasoning.jpg", label: "OCTA reasoning example" }
+    { src: "./images/publications/hero/auto_6295fd2b61-primary.webp", label: "Synthetic vasculature reasoning framework" },
+    { src: "./images/publications/hero/auto_6295fd2b61-pathology.webp", label: "Synthetic DR pathologies" },
+    { src: "./images/publications/hero/auto_6295fd2b61-reasoning.webp", label: "OCTA reasoning example" }
   ],
   pub119: [
     { src: "./images/publications/hero/pub119-primary.jpg", label: "Graph-based VLM method overview" },
@@ -255,9 +255,7 @@ function ensurePaperZoomModal() {
       <button type="button" class="paper-zoom-backdrop" tabindex="-1" aria-label="Close preview"></button>
       <div class="paper-zoom-dialog" role="dialog" aria-modal="true" aria-labelledby="paper-zoom-title">
         <button type="button" class="paper-zoom-close" aria-label="Close preview"><svg class="control-icon close-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5 19 19M19 5 5 19"/></svg></button>
-        <div class="paper-zoom-image-wrap">
-          <img alt="">
-        </div>
+        <div class="paper-zoom-image-wrap"></div>
         <p class="paper-zoom-caption" id="paper-zoom-title"></p>
       </div>`;
     document.body.appendChild(modal);
@@ -273,18 +271,7 @@ function ensurePaperZoomModal() {
         closePaperZoom();
         return;
       }
-      if (event.key !== "Tab") return;
-      const focusable = [...modal.querySelectorAll("button:not([disabled]), a[href]")].filter(element => element.tabIndex >= 0 && element.offsetParent !== null);
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      if (event.key === "Tab") tabInside(modal, event);
     });
     modal.dataset.bound = "true";
   }
@@ -295,34 +282,54 @@ function ensurePaperZoomModal() {
 function openPaperZoom(frame, title) {
   const modal = ensurePaperZoomModal();
   modal.resetPull?.();
-  const img = modal.querySelector(".paper-zoom-image-wrap img");
+  // A fresh element never shows the previous picture while the next one loads.
+  const img = document.createElement("img");
+  modal.querySelector(".paper-zoom-image-wrap").replaceChildren(img);
   const preview = frame.querySelector("img");
   const dialog = modal.querySelector(".paper-zoom-dialog");
   const bounds = frame.getBoundingClientRect();
   modal.previousFocus = frame;
-  // Resolve the layout from the thumbnail before the opening transition.
+  // Resolve the layout from the thumbnail before the opening transition, and
+  // hold the place of a picture that is still loading.
   const fit = image => {
-    const wide = image.naturalWidth >= image.naturalHeight * 0.85;
-    dialog.classList.toggle("is-wide", wide);
+    const width = image.naturalWidth || +image.getAttribute("width") || 3;
+    const height = image.naturalHeight || +image.getAttribute("height") || 2;
+    dialog.classList.toggle("is-wide", width >= height * 0.85);
+    img.style.cssText = image.naturalWidth ? "" : `width: 100%; aspect-ratio: ${width} / ${height}`;
   };
   fit(preview);
   dialog.style.transformOrigin = ((bounds.left + bounds.width / 2) / innerWidth * 100) + "% " +
     ((bounds.top + bounds.height / 2) / innerHeight * 100) + "%";
-  img.onload = () => fit(img);
+  const larger = preview.srcset;
+  img.onload = () => {
+    if (!img.isConnected) return; // Another picture is open by now.
+    fit(img);
+    if (!larger || img.srcset === larger) return;
+    // Swap only once the larger file is ready. Before that, the browser would show
+    // the small one at the density of the large one, and so at a smaller size.
+    const full = new Image();
+    full.sizes = img.sizes;
+    full.srcset = larger;
+    full.decode().then(() => { img.srcset = larger; }, () => {});
+  };
   img.onerror = () => {
-    img.onerror = null;
+    img.onload = img.onerror = null;
     img.removeAttribute("srcset");
     img.src = preview.currentSrc || DEFAULT_PUBLICATION_IMAGE;
   };
-  img.sizes = "min(92vw, 1040px)";
-  img.srcset = preview.srcset;
+  if (larger) {
+    // Show the version the page has already loaded, then swap in the larger one.
+    // The "1w" makes both fill the same space.
+    img.sizes = "min(92vw, 1040px)";
+    img.srcset = preview.naturalWidth ? `${preview.currentSrc} 1w` : larger;
+  }
   img.src = preview.src;
   img.alt = preview.alt || title;
   modal.querySelector(".paper-zoom-caption").textContent = title;
   modal.classList.add("is-open");
   modal.removeAttribute("inert");
   modal.setAttribute("aria-hidden", "false");
-  document.body.classList.add("paper-zoom-open");
+  lockPage("paper-zoom-open");
   modal.querySelector(".paper-zoom-close")?.focus({ preventScroll: true });
   document.dispatchEvent(new CustomEvent("site-modal-change"));
 }
@@ -362,7 +369,6 @@ function renderHeroPublications(pubs) {
   const paperSlides = heroPubs.map(pub => {
     const categories = visibleCategories(pub, 2);
     const summary = heroTeaser(pub);
-    const venue = formatVenue(pub.venue);
     const demo = safeURL(pub.demo_url);
     const collageItems = heroCollageItems(pub);
     return `
@@ -383,7 +389,7 @@ function renderHeroPublications(pubs) {
           </div>
           <h2>${escapeHTML(pub.title)}</h2>
           ${summary ? `<p class="hero-paper-summary">${escapeHTML(summary)}</p>` : ""}
-          ${venue ? `<div class="hero-paper-venue" title="${escapeHTML(pub.venue || venue)}">${escapeHTML(venue)}</div>` : ""}
+          ${pub.venue ? `<div class="hero-paper-venue">${escapeHTML(pub.venue)}</div>` : ""}
           <div class="hero-paper-actions">
             <a href="${escapeHTML(publicationSearchUrl(pub))}" class="hero-btn">View paper</a>
             ${demo ? `<a href="${escapeHTML(demo)}" class="hero-btn secondary" target="_blank" rel="noopener">Live demo</a>` : ""}
@@ -420,7 +426,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   let pubs = [];
   try {
     pubs = await getFeaturedPublications();
+    wrap.removeAttribute("aria-busy");
   } catch {
+    wrap.removeAttribute("aria-busy");
     wrap.innerHTML = '<p class="no-results" role="status">Featured publications could not load. <a class="link-emphasis" href="research.html">Open the publication list to try again.</a></p>';
     if (left) left.hidden = true;
     if (right) right.hidden = true;
@@ -440,7 +448,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       const url = safeURL(p.url) || safeURL(scholarURL(p.scholar_link)) || safeURL(p.pdf_link) || "#";
       const thumbnail = versionedImage(publicationImage(p));
       const members = displayMembers(p, 3);
-      const venue = formatVenue(p.venue);
       return `
         <article class="pub-card">
           <a href="${escapeHTML(url)}" target="_blank" rel="noopener" class="pub-card-link">
@@ -455,7 +462,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 <span class="pub-card-badge year">${escapeHTML(p.year || "")}</span>
               </div>
               <h3 title="${escapeHTML(p.title)}">${escapeHTML(p.title)}</h3>
-              ${venue ? `<p class="pub-card-venue" title="${escapeHTML(p.venue || venue)}">${escapeHTML(venue)}</p>` : ""}
+              ${p.venue ? `<p class="pub-card-venue">${escapeHTML(p.venue)}</p>` : ""}
               <div class="pub-metrics">
                 ${p.citations ? `<span class="metric">${escapeHTML(p.citations)} citation${+p.citations === 1 ? "" : "s"}</span>` : ""}
                 ${members.shown.map(m => `<span class="metric">${escapeHTML(m)}</span>`).join("")}

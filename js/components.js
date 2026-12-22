@@ -8,6 +8,40 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
+/* On reload and Back, the browser restores the scroll position while the footer
+   and the papers are still missing, and stops at the end of the shorter page.
+   Go the rest of the way once they arrive, unless the visitor has moved on.
+   The key belongs to one visit, because a page can be in the history twice. */
+const scrollKey = () => `scroll:${window.navigation?.currentEntry?.key || location.pathname + location.search}`;
+let missingScroll = 0;
+try {
+  if (/reload|back/.test(performance.getEntriesByType("navigation")[0]?.type)) missingScroll = +sessionStorage.getItem(scrollKey());
+  window.addEventListener("pagehide", () => sessionStorage.setItem(scrollKey(), Math.round(window.scrollY)));
+} catch { /* Storage can be blocked. The browser's own position remains. */ }
+// Until the visitor moves on, the page must not follow the papers that appear above.
+if (missingScroll) document.body.style.overflowAnchor = "none";
+["wheel", "touchstart", "pointerdown", "keydown"].forEach(type =>
+  window.addEventListener(type, () => {
+    missingScroll = 0;
+    document.body.style.overflowAnchor = "";
+  }, { once: true, passive: true }));
+function finishScrollRestoration() {
+  if (missingScroll > window.scrollY + 1) window.scrollTo({ top: missingScroll, behavior: "instant" });
+}
+document.addEventListener("footer-loaded", finishScrollRestoration);
+
+// Fetch the next page while the pointer still rests on its menu link, so that it
+// appears at once. Only Chromium gets this: Safari would ask the server again
+// even for a page that it still has.
+if (navigator.userAgentData && HTMLScriptElement.supports?.("speculationrules")) {
+  const rules = document.createElement("script");
+  rules.type = "speculationrules";
+  rules.textContent = JSON.stringify({
+    prefetch: [{ where: { selector_matches: ".header a" }, eagerness: "moderate" }]
+  });
+  document.head.append(rules);
+}
+
 function loadComponent(name, target) {
   fetch(versionedAssetURL(`components/${name}.html`))
     .then(response => {

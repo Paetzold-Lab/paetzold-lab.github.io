@@ -1,0 +1,162 @@
+{
+  "about": "Used by scripts/research_pipeline.py. same_paper: other titles under which Google Scholar lists a paper, by record id. left_out: entries that must not return after a refresh.",
+  "same_paper": {
+    "pub002": [
+      "clDice - a Topology-Preserving Loss Function for Tubular Structure Segmentation"
+    ],
+    "auto_048e529255": [
+      "Anthropogenic CO 2 emissions assessment of Nile Delta using XCO 2 and SIF data from OCO-2 satellite",
+      "Anthropogenic CO2 emissions assessment of Nile Delta using XCO2 and SIF data from OCO-2 satellite"
+    ],
+    "pub022": [
+      "Benchmarking the cow with the topcow challenge: Topology-aware anatomical segmentation of the circle of willis for cta and mra"
+    ],
+    "pub036": [
+      "A deep learning approach to predicting collateral flow in stroke patients using radiomic features from perfusion images"
+    ],
+    "pub045": [
+      "Retinal Vasculature of Different Diameters and Plexuses Exhibit Distinct Vulnerability to Varying Stages of Diabetic Retinopathy"
+    ],
+    "pub046": [
+      "SoK: Differential privacy on graph-structured data"
+    ],
+    "pub058": [
+      "Automated Analysis of Diabetic Retinopathy Using Vessel Segmentation"
+    ],
+    "pub061": [
+      "and Segmentation of Aneurysm"
+    ],
+    "pub069": [
+      "Improving Generalized Zero-Shot Learning for Multi-LabelChest X-ray Classification Using Knowledge Graphs"
+    ],
+    "pub070": [
+      "Can Collaborative Learning Be Private"
+    ],
+    "pub113": [
+      "Exploring Graphs as Data Representation"
+    ],
+    "pub108": [
+      "Application of Space Borne CO2 and Fluorescence Measurements to Detect Urban CO2 Emissions and Anthropogenic Influence on Vegetation"
+    ],
+    "pub109": [
+      "Total Column CO2 measurements with EM27/SUNs"
+    ],
+    "auto_d99c05eb0a": [
+      "VerSe: A vertebrae labelling and segmentation benchmark for multi-detector CT images. arXiv 2020",
+      "Verse: a vertebrae labelling and segmentation benchmark",
+      "Verse: a vertebrae labelling and segmentation benchmark. arXiv. org e-Print archive"
+    ],
+    "auto_82bffbbf12": [
+      "Suprosanna Shit, Richard McKinley, Spyridon Bakas, et al. 2021. Are we using appropriate segmentation metrics? Identifying correlates of human expert perception for CNN training beyond rolling the DICE coefficient",
+      "Suprosanna Shit, Richard McKinley, Spyridon Bakas, et al. 2021. Are we using appropriate segmentation metrics? Identifying correlates of human expert perception for CNN …",
+      "Suprosanna Shit, Richard McKinley, Spyridon Bakas, et al. Are we using appropriate segmentation metrics? Identifying correlates of human expert perception for CNN training beyond rolling the DICE coefficient",
+      "Suprosanna Shit, Richard McKinley, Spyridon Bakas, et al. Are we using appropriate segmentation metrics? Identifying correlates of human expert perception for CNN training …",
+      "Suprosanna Shit, Richard McKinley, et al.,“Are we using appropriate segmentation metrics? identifying correlates of human expert perception for cnn training beyond rolling the dice coefficient,”",
+      "Suprosanna Shit, Richard McKinley, et al.,“Are we using appropriate segmentation metrics? identifying correlates of human expert perception for cnn training beyond rolling the …"
+    ],
+    "auto_e213107bcf": [
+      "Whole brain vessel graphs: A dataset and benchmark for graph learning and neuroscience"
+    ],
+    "auto_56046929c7": [
+      "Virtual reality empowered deep learning analysis of brain activity"
+    ],
+    "auto_26288b3aa5": [
+      "TotalVibeSegmentator: Full Body MRI Segmentation for the NAKO and UK Biobank",
+      "Totalvibesegmentator: full torso segmentation for the NAKO and UK biobank in volumetric interpolated breath-hold examination body images"
+    ],
+    "auto_48021be85e": [
+      "A Graph-Based Framework for Interpretable Whole Slide Image Analysis"
+    ],
+    "auto_19f7557d97": [
+      "Clustering disease trajectories in contrastive feature space for biomarker discovery in age-related macular degeneration"
+    ],
+    "auto_f6b94ba3cf": [
+      "Leonardo: A toolset to remove sample-induced aberrations in light sheet microscopy images"
+    ],
+    "auto_074365dcc8": [
+      "Deep Learning and 3D Imaging Reveal Whole-Body Alterations in Obesity"
+    ],
+    "auto_74ca8cdcb0": [
+      "VERITAS: Verifiable Epistemic Reasoning for Image-Derived Hypothesis Testing via Agentic Systems"
+    ],
+    "auto_d6ae06e2a1": [
+      "Automated cardiovascular risk categorization through AI-driven coronary calcium quantification in cardiac PET acquired attenuation correction CT: Velzen et al"
+    ],
+    "auto_c15b9774ec": [
+      "REINDIR: Repeated Embedding Infusion for Neural Deformable Image Registration: Proceedings of Machine Learning Research"
+    ],
+    "auto_46ecb6ea36": [
+      "Spatial brain tumor concentration estimation for individualized radiotherapy planning"
+    ],
+    "auto_6a0d2c02b8": [
+      "SegMaST: Mamba-based Spatio-Temporal Modeling to Improve Longitudinal Detection and Segmentation"
+    ],
+    "auto_8041051b93": [
+      "Casting the inverse problem as a database query. The case of personalized tumor growth modeling."
+    ],
+    "auto_cf59b08e87": [
+      "Graph Conditioned Diffusion for Controllable Histopathology Image"
+    ],
+    "auto_f609163725": [
+      "Multi-scale Top-down Closure of CH 4 & CO 2 Sources in Indianapolis using Distributed Column and in situ Airborne and Tower Measurements",
+      "Multi-scale Top-down Closure of CH4 & CO2 Sources in Indianapolis using Distributed Column and in situ Airborne and Tower Measurements"
+    ],
+    "auto_5ba88c3d3e": [
+      "Emissions of CO2 and CH4 in urban regions by differential column measurements"
+    ],
+    "auto_4c6619da6f": [
+      "Structured Joint Aleatoric and Epistemic Uncertainty for High Dimensional Output Spaces"
+    ],
+    "auto_d0e46b0862": [
+      "Classifier-guided registration of coronary CT angiography and intravascular ultrasound"
+    ],
+    "auto_d38237eae0": [
+      "GeoPose: Patient-agnostic CTA-to-DSA registration through projection-space calibration"
+    ],
+    "auto_82c4fa11ee": [
+      "Your Simulation Runs but Solves the Wrong Physics: PDE-Grounded Intent Verification for LLM-Generated Multiphysics Simulation Code"
+    ],
+    "auto_7c94293ce4": [
+      "Denoising diffusion-based MR to CT image translation enables whole spine vertebral segmentation in 2D and 3D without manual annotations."
+    ],
+    "auto_2418d08099": [
+      "Multicontrast mri super-resolution via implicit neural representations"
+    ],
+    "auto_711aa00a1a": [
+      "Don’t you (project around discs)? neural network surrogate and pro jected gradient descent for calibrating an intervertebral disc finite element model. 2024"
+    ],
+    "auto_9982dd53b1": [
+      "PARASIDE: An Automatic Paranasal Sinus Segmentation and Structure Analysis Tool for MRI"
+    ]
+  },
+  "left_out": [
+    {
+      "title": "A skeletonization algorithm for gradient-based optimization–supplementary material",
+      "reason": "Not a paper of its own (repeated title, thesis entry or supplementary file)."
+    },
+    {
+      "title": "Advances in Automated MRI Processing for Population-Scale Musculoskeletal Research",
+      "reason": "Not a publication: the link is the announcement of an invited talk by Hendrik Möller and Robert Graf at the KEMAI research training group, Ulm University, on 21 May 2025."
+    },
+    {
+      "title": "AFM investigation of APAC (antiplatelet and anticoagulant heparin proteoglycan) AFM investigation of APAC (antiplatelet and anticoagulant heparin proteoglycan)",
+      "reason": "Not a paper of its own (repeated title, thesis entry or supplementary file)."
+    },
+    {
+      "title": "Deep Learning: Generie-rung synthetischer STIR-und T1w-Bilder der Wirbelsäule",
+      "reason": "Not a publication by a lab member: a one-page German journal digest without listed authors (Neuroradiologie Scan 2025, also printed in Radiologie up2date 2025) whose only reference is Robert Graf's European Radiology article (10.1007/s00330-024-11047-1)."
+    },
+    {
+      "title": "Elucidating the Polymorphic Landscape of Fluorinated TADF Materials by Three‐Dimensional Electron Diffraction",
+      "reason": "By a different Robert Graf: the author is at the Max Planck Institute for Polymer Research in Mainz (solid-state NMR), not the lab member from TUM."
+    },
+    {
+      "title": "MSc Thesis: Contrastive Learning and Generative Models for Cross-Domain Transfer Learning",
+      "reason": "Not a paper of its own (repeated title, thesis entry or supplementary file)."
+    },
+    {
+      "title": "Supplementary Material for clDice-a Novel Topology-Preserving Loss Function for Tubular Structure Segmentation",
+      "reason": "Not a paper of its own (repeated title, thesis entry or supplementary file)."
+    }
+  ]
+}

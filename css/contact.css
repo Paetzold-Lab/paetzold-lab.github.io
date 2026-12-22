@@ -6,7 +6,7 @@
 }
 
 .contact-page {
-  padding: 2rem;
+  padding: 2rem 0;
   padding-top: calc(var(--header-height) + 2rem);
   min-height: calc(100dvh - var(--header-height));
   background: var(--color-bg);
@@ -38,7 +38,6 @@
   padding: 2.5rem;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
 }
 
 .typing-title {
@@ -97,7 +96,7 @@
   left: 0;
   width: 100%;
   height: 2px;
-  background: var(--color-border);
+  background: #8a8a8a;
   pointer-events: none;
 }
 
@@ -188,6 +187,7 @@
 }
 
 .map-container {
+  position: relative;
   width: 100%;
   height: 100%;
   border-radius: var(--border-radius-lg);
@@ -196,6 +196,9 @@
 }
 
 .map-container iframe {
+  /* Without JavaScript the frame inside <noscript> covers the empty one. */
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   border: 0;
@@ -213,8 +216,7 @@
 
 @media (max-width: 1000px) and (min-width: 568px) {
   .contact-section { padding: 3rem 0; }
-  .typing-title { font-size: 2.5rem !important; }
-  .contact-container { grid-template-columns: 1fr; min-height: auto; gap: 2rem; }
+  .contact-container { grid-template-columns: minmax(0, 1fr); min-height: auto; gap: 2rem; }
   .contact-form-section { padding: 1.5rem; }
   .map-section { min-height: 0; height: 300px; }
 }
@@ -223,7 +225,7 @@
   .contact-section { padding: 3rem 0; }
   .contact-page { padding: calc(var(--header-height) + 1.25rem) 0 1.5rem; }
   .typing-title { font-size: 1.5rem !important; width: auto; }
-  .contact-container { grid-template-columns: 1fr; min-height: auto; gap: 1.5rem; padding: 0 1rem; }
+  .contact-container { grid-template-columns: minmax(0, 1fr); min-height: auto; gap: 1.5rem; padding: 0 1rem; }
   .contact-form-section { padding: 1.5rem; min-height: 400px; }
   .map-section { min-height: 0; height: 200px; }
   .form-group { margin-bottom: 1.5rem; }
@@ -232,6 +234,8 @@
 
 @media (forced-colors: active) {
   .form-group :is(input, textarea):focus-visible { outline: 2px solid Highlight; }
+  .focus-border { background: CanvasText; forced-color-adjust: none; }
+  .submit-btn { border: 1px solid ButtonText; }
 }
 .form-status { margin-top: 1rem; font-size: 0.95rem; line-height: 1.5; }
 .form-status:empty { display: none; }

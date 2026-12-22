@@ -6,9 +6,11 @@
     "ultrasound": "Ultrasound",
     "x-ray": "X-ray",
     "pet": "PET",
+    "retinal": "Retinal Imaging",
     "histology": "Histology",
     "microscopy": "Microscopy",
     "spectroscopy": "Spectroscopy",
+    "remote-sensing": "Remote Sensing",
     "gnn": "GNN",
     "generative": "Generative AI",
     "vlm": "VLM",
@@ -70,7 +72,7 @@
       "name": "Alexander Berger",
       "role": "PhD Student",
       "scholar_id": "-DTXAScAAAAJ",
-      "aliases": ["Alexander H. Berger", "A Berger", "A H Berger", "AH Berger"]
+      "aliases": ["Alexander H. Berger", "Alex Berger", "A Berger", "A H Berger", "AH Berger"]
     },
     {
       "name": "Jana Armouti",

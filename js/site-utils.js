@@ -2,7 +2,16 @@
    Loaded first (classic script, defer) so components.js, main.js,
    featured-publications.js and the publications module can all reuse them. */
 
-const SITE_VERSION = "20261221a";
+// Safari learned these two only in version 15.4.
+Array.prototype.at ??= function (index) { return this[index < 0 ? this.length + index : index]; };
+Object.hasOwn ??= (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+/* Older Safari versions report an error for :focus-visible. */
+function showsFocus(element) {
+  try { return element.matches(":focus-visible"); } catch { return element === document.activeElement; }
+}
+
+const SITE_VERSION = "20261222a";
 
 const SITE_SCRIPT_URL = document.currentScript?.src
   ? new URL(document.currentScript.src, document.baseURI)
@@ -74,16 +83,23 @@ function pointerVelocity(event) {
 
 // Preserve lift velocity, then let the compositor interpolate a damped
 // return to zero. An 8 ms sample interval also covers high-refresh screens.
-function releaseSpring(element, distance, velocity, frame, frequency = 11) {
-  const damping = 18;
+function releaseSpring(element, distance, velocity, frame, frequency = 11, damping = 18) {
   const b = (velocity + damping * distance) / frequency;
-  const frames = Array.from({ length: 65 }, (_, i) => {
+  const count = Math.round(1152 / damping); // 64 samples (512 ms) at the default damping
+  const frames = Array.from({ length: count + 1 }, (_, i) => {
     const t = i * .008;
     const offset = Math.exp(-damping * t) *
       (distance * Math.cos(frequency * t) + b * Math.sin(frequency * t));
-    return frame(i === 64 ? 0 : offset);
+    return frame(i === count ? 0 : offset);
   });
-  return element.animate(frames, { duration: 512, easing: "linear" });
+  const motion = element.animate(frames, { duration: count * 8, easing: "linear" });
+  // Speed at this moment, so a new command can carry on instead of starting from rest.
+  if (motion) motion.velocity = () => {
+    const t = Math.min(count * 8, motion.currentTime || 0) / 1000;
+    return Math.exp(-damping * t) *
+      (velocity * Math.cos(frequency * t) - (damping * b + frequency * distance) * Math.sin(frequency * t));
+  };
+  return motion;
 }
 
 /* --- text --- */
@@ -102,17 +118,54 @@ function escapeClassName(value) {
   return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-");
 }
 
-function escapeRegExp(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /* Trim to `limit` characters, preferring the nearest word boundary. */
 function ellipsis(value, limit) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
   if (!text || text.length <= limit) return text;
   const cut = text.slice(0, limit - 1);
   const boundary = Math.max(cut.lastIndexOf(" "), cut.lastIndexOf(";"), cut.lastIndexOf(","));
-  return `${cut.slice(0, boundary > limit * 0.62 ? boundary : limit - 1).trim()}...`;
+  return `${cut.slice(0, boundary > limit * 0.62 ? boundary : limit - 1).replace(/[\s.,;:–-]+$/, "")}…`;
+}
+
+/* --- search --- */
+
+/* The same text in plain lower-case letters, one for one, so a position found
+   in it is also a position in the original: "Möller, X-ray, CO₂" -> "moller  x ray  co2". */
+function plainText(value) {
+  const letters = { "ø": "o", "Ø": "o", "ł": "l", "Ł": "l", "ß": "s" };
+  return String(value ?? "").normalize("NFC")
+    .replace(/[^\x00-\x7f]/g, c => letters[c] || c.normalize("NFKD")[0])
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, c => " ".repeat(c.length));
+}
+
+/* Hyphenated words are added once more in one piece, so "xray" finds "X-ray". */
+function searchableText(...values) {
+  const text = values.flat().filter(Boolean).join(" · ");
+  const words = text.match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)+/gu) || [];
+  return ` ${plainText(text)} ${plainText(words.map(word => word.replace(/-/g, "")).join(" "))}`;
+}
+
+/* A pasted DOI, arXiv address or arXiv number finds the paper it points to. */
+function searchTerms(query) {
+  const text = String(query ?? "").trim()
+    .replace(/^.*arxiv\D*(?=\d{4}\.\d{4})/i, "")
+    .replace(/^(\d{4}\.\d{4,5})(?:v\d|\D).*$/i, "$1")
+    .replace(/^.*?(?=10\.\d{4,}\/)/, "");
+  // Such a number only counts as a whole. Its parts occur in many other papers.
+  if (/^(?:\d{4}\.\d{4,5}|10\.\d{4,}\/\S+)$/.test(text)) return [plainText(text).trim()];
+  return plainText(text).split(" ").filter(Boolean);
+}
+
+/* A paper's DOI is often the one of the journal, so its arXiv number is searched as well. */
+function arxivNumber(pub) {
+  return `${pub.url} ${pub.pdf_link}`.match(/arxiv\.org\/(?:abs|pdf)\/(\d{4}\.\d{4,5})/i)?.[1];
+}
+
+/* Every term must occur. One to three letters must begin a word, so "CT" does
+   not match "structure". */
+function matchesTerms(text, terms) {
+  return terms.every(term => text.includes(term.length > 3 ? term : ` ${term}`));
 }
 
 /* --- links --- */
@@ -169,9 +222,11 @@ const CATEGORY_LABELS = {
   topology: "Topology",
   microscopy: "Microscopy",
   spectroscopy: "Spectroscopy",
+  "remote-sensing": "Remote Sensing",
   mri: "MRI",
   ct: "CT",
   pet: "PET",
+  retinal: "Retinal Imaging",
   "x-ray": "X-ray",
   ultrasound: "Ultrasound",
   histology: "Histology",
@@ -208,9 +263,19 @@ async function fetchJSONWithTimeout(url, options = {}, timeout = 15000) {
 
 /* Share the in-flight request with site search; failed requests remain retryable. */
 let publicationDataPromise = null;
+let publicationCache = "default";
 function loadPublicationData() {
   if (!publicationDataPromise) {
-    publicationDataPromise = fetchJSONWithTimeout(versionedAssetURL("data/publications.json"))
+    // These two options match the preload in research.html. With others, the
+    // browser would download the file twice.
+    const request = cache => fetchJSONWithTimeout(versionedAssetURL("data/publications.json"), { mode: "no-cors", credentials: "include", cache });
+    publicationDataPromise = request(publicationCache)
+      .catch(error => {
+        // Safari keeps a failed preload and answers every later request with it.
+        // A stalled one would hold up "Try again" in every browser.
+        if (error.name === "AbortError") { publicationCache = "reload"; throw error; }
+        return request("reload");
+      })
       .then(data => {
         if (!Array.isArray(data.publications)) throw new Error("Invalid publication data");
         if (data.categories) Object.assign(CATEGORY_LABELS, data.categories);
@@ -229,9 +294,8 @@ function loadPublicationData() {
   return publicationDataPromise;
 }
 
-// Start early on the two pages that always need the papers. A separate
-// link preload can be fetched a second time by WebKit. The consumer handles
-// errors and offers a retry if this request fails.
+// Start early on the two pages that always need the papers. The consumer
+// handles errors and offers a retry if this request fails.
 if (document.currentScript?.dataset?.loadPublications !== undefined) {
   loadPublicationData().catch(() => {});
 }
@@ -260,28 +324,28 @@ function displayMembers(pub, limit) {
   return { shown, hidden: Math.max(0, ordered.length - shown.length) };
 }
 
-const COMPACT_VENUES = [
-  [/medical imaging with deep learning|MIDL/i, "Medical Imaging with Deep Learning (MIDL)"],
-  [/medical image computing and computer-assisted|MICCAI/i, "MICCAI"],
-  [/machine learning in medical imaging|MLMI/i, "MLMI"],
-  [/information processing in medical imaging|IPMI/i, "IPMI"],
-  [/computer vision and pattern recognition|CVPR/i, "CVPR"],
-  [/international conference on computer vision|ICCV/i, "ICCV"],
-  [/winter conference on applications of computer vision|WACV/i, "WACV"],
-  [/learning representations|ICLR/i, "ICLR"],
-  [/neural information processing systems|NeurIPS/i, "NeurIPS"],
-  [/international symposium on biomedical image processing|ISBI/i, "ISBI"]
-];
+/* --- misc --- */
 
-/* Scholar venue strings are long ("Proceedings of the 9th ..."); shorten known ones. */
-function formatVenue(value) {
-  const text = String(value || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
-  if (!text) return "";
-  const match = COMPACT_VENUES.find(([pattern]) => pattern.test(text));
-  return match ? match[1] : text;
+// Hiding the scrollbar behind a dialog must not move the page. Where scrollbars
+// float above the page, as on phones, their width is zero.
+function lockPage(name) {
+  const root = document.documentElement;
+  const width = innerWidth - root.clientWidth;
+  if (width > 0) root.style.setProperty("--scrollbar", `${width}px`);
+  document.body.classList.add(name);
 }
 
-/* --- misc --- */
+/* Go round the controls of an open dialog with the Tab key. Browsers cannot be
+   left to do it: Safari skips buttons and links, and after a click on plain text
+   the next Tab starts on the page behind. */
+function tabInside(dialog, event) {
+  if (event.ctrlKey) return; // Ctrl+Tab changes the browser tab.
+  event.preventDefault();
+  const controls = [...dialog.querySelectorAll("a[href], button:not([disabled]), input:not([disabled])")]
+    .filter(control => control.tabIndex >= 0 && control.offsetParent !== null);
+  const at = controls.indexOf(document.activeElement);
+  controls.at(event.shiftKey ? Math.max(at, 0) - 1 : (at + 1) % controls.length)?.focus();
+}
 
 function isReducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;

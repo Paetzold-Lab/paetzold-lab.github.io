@@ -1,18 +1,21 @@
 <footer class="footer">
   <div class="footer-logos">
     <a href="https://weill.cornell.edu/">
-      <img data-file="WCM_MB_LOGO_HZSS2L_CLR_RGB.png" alt="Weill Cornell Medicine Logo" class="footer-logo">
+      <img data-file="WCM_MB_LOGO_HZSS2L_CLR_RGB.png" alt="Weill Cornell Medicine Logo" class="footer-logo" width="400" height="144">
     </a>
     <div class="footer-divider"></div>
     <a href="https://tech.cornell.edu/">
-      <img data-file="Twisted-T-Lockup-Cornell-Red.png" alt="Cornell Tech Logo" class="footer-logo">
+      <img data-file="Twisted-T-Lockup-Cornell-Red.png" alt="Cornell Tech Logo" class="footer-logo is-square" width="150" height="150">
     </a>
   </div>
 
   <div class="footer-text">
-    <p>&copy; <span id="current-year"></span> Paetzold Lab. All rights reserved.
-       <a class="legal-link" id="footer-contact" href="/contact.html">Contact</a>
-       <button type="button" id="open-legal-notice" class="legal-link">Legal Notice</button>
+    <p>
+      <span>&copy; <span id="current-year"></span> Paetzold Lab. All rights reserved.</span>
+      <span class="footer-links">
+        <a class="legal-link" id="footer-contact" href="/contact.html">Contact</a>
+        <button type="button" id="open-legal-notice" class="legal-link">Legal Notice</button>
+      </span>
     </p>
   </div>
 
@@ -27,7 +30,7 @@
       <div class="legal-section">
         <h3>Paetzold Lab</h3>
         <p>Department of Radiology, Weill Cornell Medicine</p>
-        <p>Cornell Tech Campus, New York&nbsp;NY&nbsp;10044</p>
+        <p>Cornell Tech Campus, New York, NY&nbsp;10044</p>
         <p>Email: <a href="mailto:jop4027@med.cornell.edu">jop4027@med.cornell.edu</a></p>
       </div>
 
@@ -82,13 +85,13 @@
     popup.removeAttribute('inert');
     popup.classList.add('active');
     popup.setAttribute('aria-hidden','false');
-    document.body.style.overflow='hidden';
+    lockPage('legal-open');
     closeBtn?.focus();
     document.dispatchEvent(new CustomEvent('site-modal-change'));
   };
   const hide=()=>{
     popup.classList.remove('active');
-    document.body.style.overflow='';
+    document.body.classList.remove('legal-open');
     previousFocus?.focus({preventScroll:true});
     popup.setAttribute('aria-hidden','true');
     popup.setAttribute('inert','');
@@ -100,13 +103,7 @@
   document.addEventListener('keydown',e=>{
     if(!popup.classList.contains('active')) return;
     if(e.key==='Escape') { hide(); return; }
-    if(e.key!=='Tab') return;
-    const focusable=[...popup.querySelectorAll('a[href],button:not([disabled])')].filter(element=>element.tabIndex>=0&&element.offsetParent!==null);
-    if(!focusable.length) return;
-    const first=focusable[0];
-    const last=focusable[focusable.length-1];
-    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
-    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+    if(e.key==='Tab') tabInside(popup,e);
   });
 })();
 </script>

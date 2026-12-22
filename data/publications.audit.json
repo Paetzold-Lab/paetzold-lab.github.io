@@ -1,26 +1,20 @@
 {
-  "generated_at": "2026-08-27T04:43:47+00:00",
+  "generated_at": "2026-12-22T19:14:26+00:00",
   "summary": {
-    "total": 194,
+    "total": 216,
+    "curated": 216,
+    "needs_review": 0,
     "missing_year": 0,
-    "missing_venue": 1,
+    "missing_venue": 0,
     "missing_categories": 0,
     "missing_source_members": 0,
+    "only_scholar_link": 2,
     "broken_thumbnails": 0,
     "default_thumbnails": 0,
-    "openalex_matched": 121,
-    "openalex_unmatched": 58,
+    "contour_cards": 38,
     "chenjun_policy_violations": 0,
     "duplicate_title_groups": 0
   },
-  "issues": [
-    {
-      "id": "auto_35469e6f7a",
-      "title": "Prior-informed deep learning for the analysis and fusion of cardiovascular imaging modalities",
-      "issues": [
-        "missing_venue"
-      ]
-    }
-  ],
+  "issues": [],
   "duplicate_groups": []
 }
