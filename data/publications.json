@@ -7322,40 +7322,6 @@
       "curated": true
     },
     {
-      "id": "auto_afcce457f3",
-      "title": "Geometry alone? Evaluating the predictive capability of morphed intervertebral disc FEM models with a single material configuration",
-      "authors": "Kati Nispel, Gabriel Gruber, Robert Graf, Hendrik Moeller, Matan Atad, Veit Senner, Christian Liebsch, Hans-Joachim Wilke, Jan S. Kirschke, Tanja Lerchl",
-      "year": 2026,
-      "venue": "Computers in Biology and Medicine",
-      "doi": "10.1016/j.compbiomed.2026.111734",
-      "abstract": "Individual intervertebral disc (IVD) characteristics contribute to spinal mechanics and pain, but individualized biomechanical modeling is insufficiently examined, especially regarding the validity of using a single material model across different degeneration grades and disc geometries. Based on MRI images, we generated and simulated 241 patient-specific lumbar finite element method (FEM) IVD models using a single material model calibrated to a healthy L4-L5 disc. This study is twofold: In one respect, it establishes and evaluates the automated morphing algorithm femReg, which is used to generate the models. In another respect, it evaluates the capacity of the geometry-only individualized IVD models to represent the range of motion (ROM) of variously degenerated discs by simulating them in four load cases under 1, 2.5, 5 and 7.5 Nm load. To do so, we grouped numerical models by height loss and compared absolute and normalized ROM results with in vitro data across different degeneration grades. 241 high-quality hexahedral IVD models (mean aspect ratio: 1.65, mean Hausdorff distance: 0.037 mm) were created and simulated within an average runtime of 6 minutes per IVD. Healthy models (n = 149) reproduced experimental ROM with root mean square errors (RMSEs) of 0.96°–2.05° across bending load cases. The closest agreement was observed in lateral bending (RMSE = 0.68°), where facet joint contributions are minimal. In contrast, degenerated models exhibited reduced height-normalized ROM compared with in vitro data (RMSE = 0.05–0.24°/mm), indicating an effectively stiffer response and suggesting that degeneration-specific material parameters, such as fiber loosening or reduced hydration, should be incorporated to better capture pathological behavior.",
-      "summary": "An automated morphing algorithm, femReg, turned MRI data into 241 patient-specific lumbar disc models. With one material setting, healthy discs reproduced measured motion but degenerated discs were too stiff, so material parameters should reflect degeneration.",
-      "url": "https://doi.org/10.1016/j.compbiomed.2026.111734",
-      "scholar_link": "/citations?view_op=view_citation&hl=en&user=PE_SKpkAAAAJ&pagesize=100&citation_for_view=PE_SKpkAAAAJ:k_IJM867U9cC",
-      "citations": 0,
-      "pdf_link": "",
-      "categories": [
-        "mri"
-      ],
-      "primary_category": "mri",
-      "llm_tags": [
-        "intervertebral disc",
-        "finite element modeling",
-        "spine biomechanics",
-        "patient-specific models",
-        "mesh morphing"
-      ],
-      "thumbnail": "images/publications/thumbnails/auto_afcce457f3.webp",
-      "thumbnail_source": "card",
-      "featured": false,
-      "featuredOrder": 999,
-      "source_members": [
-        "Robert Graf"
-      ],
-      "source": "google_scholar",
-      "curated": true
-    },
-    {
       "id": "auto_dfa8599f85",
       "title": "Computational Imaging to Evaluate Spine MRI and CT in Large Epidemiological Studies",
       "authors": "Robert Graf",
@@ -7659,11 +7625,127 @@
       ],
       "source": "google_scholar",
       "curated": true
+    },
+    {
+      "id": "auto_f14adffc7c",
+      "title": "Unsupervised Identification of Protein Compositions and Conformations via Implicit Content-Transformation Disentanglement",
+      "authors": "Mostofa Rafid Uddin, Jana Armouti, Min Xu",
+      "year": 2025,
+      "venue": "ICCV 2025",
+      "doi": "10.1109/ICCV51701.2025.00702",
+      "abstract": "Identifying different protein compositions and conformations from microscopic images of protein mixtures is a challenging open problem. We address this through disentangled representation learning, where separating protein compositions and conformations in an intermediate latent space enables accurate identification. By modeling compositions and conformations as content and transformation, the task can be reduced to disentangling content and transformation. The existing disentangling methods require an explicit parametric form for the transformation, which is unavailable for conformation, making these methods unsuitable. To overcome this limitation, we propose DualContrast, a novel contrastive learning-based method that implicitly parameterizes and disentangles both transformation and content. DualContrast achieves this by generating positive and negative pairs for content and transformation in both data and latent spaces. We demonstrate that existing self-supervised approaches fail under similar implicit parameterization, underscoring the necessity of our method. Through extensive experiments on 3D microscopic images of protein mixtures and additional shape-focused datasets beyond microscopy, we validate our claims and demonstrate the first in-principle fully unsupervised identification of different protein compositions and conformations in 3D microscopic images.",
+      "summary": "DualContrast, a contrastive learning method, separates which protein is present from the shape it takes, without labels or a formula for the shape change. In simulated cryo-electron tomography data, it told protein compositions and conformations in a mixture apart.",
+      "url": "https://doi.org/10.1109/ICCV51701.2025.00702",
+      "scholar_link": "",
+      "citations": 0,
+      "pdf_link": "https://openaccess.thecvf.com/content/ICCV2025/papers/Uddin_Unsupervised_Identification_of_Protein_Compositions_and_Conformations_via_Implicit_Content-Transformation_ICCV_2025_paper.pdf",
+      "categories": [
+        "microscopy"
+      ],
+      "primary_category": "microscopy",
+      "llm_tags": [
+        "cryo-electron tomography",
+        "protein conformation",
+        "contrastive learning",
+        "disentangled representations",
+        "unsupervised learning"
+      ],
+      "thumbnail": "images/publications/thumbnails/auto_f14adffc7c.webp",
+      "thumbnail_source": "figure",
+      "featured": false,
+      "featuredOrder": 999,
+      "source_members": [
+        "Jana Armouti"
+      ],
+      "source": "proceedings",
+      "curated": true,
+      "representative": true,
+      "representative_for": [
+        "Jana Armouti"
+      ]
+    },
+    {
+      "id": "auto_1d582797e2",
+      "title": "DiLO: Disentangled Latent Optimization for Learning Shape and Deformation in Grouped Deforming 3D Objects",
+      "authors": "Mostofa Rafid Uddin, Jana Armouti, Umong Sain, Md Asib Rahman, Xingjian Li, Min Xu",
+      "year": 2026,
+      "venue": "AAAI 2026",
+      "doi": "10.1609/aaai.v40i12.37921",
+      "abstract": "In this work, we propose a disentangled latent optimization-based method for parameterizing grouped deforming 3D objects into shape and deformation factors in an unsupervised manner. Our approach involves the joint optimization of a generator network along with the shape and deformation factors, supported by specific regularization techniques. For efficient amortized inference of disentangled shape and deformation codes, we train two order-invariant PointNet-based encoder networks in the second stage of our method. We demonstrate several significant downstream applications of our method, including unsupervised deformation transfer, deformation classification, and explainability analysis. Extensive experiments conducted on 3D human, animal, and facial expression datasets demonstrate that our simple approach is highly effective in these downstream tasks, comparable or superior to existing methods with much higher complexity.",
+      "summary": "DiLO separates the shape of 3D objects from their deformation without supervision by optimizing both codes together with a generator. On human, animal and face data, it matches or exceeds more complex methods in transferring and classifying deformations.",
+      "url": "https://doi.org/10.1609/aaai.v40i12.37921",
+      "scholar_link": "",
+      "citations": 0,
+      "pdf_link": "https://arxiv.org/pdf/2511.06115",
+      "categories": [
+        "generative"
+      ],
+      "primary_category": "generative",
+      "llm_tags": [
+        "3D shapes",
+        "deformation transfer",
+        "disentangled representations",
+        "latent optimization",
+        "explainability"
+      ],
+      "thumbnail": "images/publications/thumbnails/auto_1d582797e2.webp",
+      "thumbnail_source": "figure",
+      "featured": false,
+      "featuredOrder": 999,
+      "source_members": [
+        "Jana Armouti"
+      ],
+      "source": "proceedings",
+      "curated": true,
+      "representative": true,
+      "representative_for": [
+        "Jana Armouti"
+      ]
+    },
+    {
+      "id": "auto_ac714f1505",
+      "title": "LEARNER: Contrastive Pretraining for Learning Fine-Grained Patient Progression from Coarse Inter-Patient Labels",
+      "authors": "Jana Armouti, Nikhil Madaan, Rohan Panda, Tom Fox, Laura Hutchins, Amita Krishnan, Ricardo Rodriguez, Bennett DeBoisblanc, Deva Ramanan, John Galeotti, Gautam Rajendrakumar Gare",
+      "year": 2026,
+      "venue": "ISBI 2026",
+      "doi": "10.1109/ISBI61048.2026.11515650",
+      "abstract": "Predicting whether a treatment leads to meaningful improvement is a central challenge in personalized medicine, particularly when disease progression manifests as subtle visual changes over time. While data-driven deep learning (DL) offers a promising route to automate such predictions, acquiring large-scale longitudinal data for each individual patient remains impractical. To address this limitation, we explore whether inter-patient variability can serve as a proxy for learning intra-patient progression. We propose LEARNER, a contrastive pretraining framework that leverages coarsely labeled inter-patient data to learn fine-grained, patient-specific representations. Using lung ultrasound (LUS) and brain MRI datasets, we demonstrate that contrastive objectives trained on coarse inter-patient differences enable models to capture subtle intra-patient changes associated with treatment response. Across both modalities, our approach improves downstream classification accuracy and F1-score compared to standard MSE pretraining, highlighting the potential of inter-patient contrastive learning for individualized outcome prediction.",
+      "summary": "LEARNER pretrains on coarse differences between patients to detect subtle changes within one patient over time. On lung ultrasound and brain MRI, this contrastive pretraining classified changes in health better than standard regression pretraining.",
+      "url": "https://doi.org/10.1109/ISBI61048.2026.11515650",
+      "scholar_link": "",
+      "citations": 0,
+      "pdf_link": "https://arxiv.org/pdf/2411.01144",
+      "categories": [
+        "ultrasound",
+        "mri",
+        "classification"
+      ],
+      "primary_category": "ultrasound",
+      "llm_tags": [
+        "contrastive learning",
+        "longitudinal imaging",
+        "disease progression",
+        "treatment response",
+        "representation learning"
+      ],
+      "thumbnail": "images/publications/thumbnails/auto_ac714f1505.webp",
+      "thumbnail_source": "figure",
+      "featured": false,
+      "featuredOrder": 999,
+      "source_members": [
+        "Jana Armouti"
+      ],
+      "source": "proceedings",
+      "curated": true,
+      "representative": true,
+      "representative_for": [
+        "Jana Armouti"
+      ]
     }
   ],
   "automation": {
     "pipeline": "scripts/research_pipeline.py",
-    "updated_at": "2026-12-22T19:14:26+00:00",
+    "updated_at": "2026-12-22T20:37:59+00:00",
     "members_config": "data/lab_members.json"
   }
 }

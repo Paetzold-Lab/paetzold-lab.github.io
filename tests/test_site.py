@@ -108,6 +108,13 @@ class SiteTests(unittest.TestCase):
             for image in re.findall(r'"(?:\./)?(images/[^"${}]+\.(?:jpg|jpeg|png|webp))"', source.read_text()):
                 self.assertTrue((ROOT / image).is_file(), image)
 
+    def test_the_people_row_lists_every_member_with_a_paper(self):
+        # The page shows these buttons before the papers arrive. A missing name would make the box grow later.
+        page = (ROOT / "research.html").read_text()
+        data = json.loads((ROOT / "data/publications.json").read_text())
+        members = {member for pub in data["publications"] for member in pub["source_members"]}
+        self.assertEqual(re.findall(r'data-member="([^"]*)"', page), ["", *sorted(members, key=str.lower)])
+
     def test_publication_pictures_share_one_size_and_none_is_left_over(self):
         folder = ROOT / "images/publications/thumbnails"
         used = {pub.get("thumbnail") for pub in json.loads((ROOT / "data/publications.json").read_text())["publications"]}

@@ -184,7 +184,7 @@ const server = http.createServer(async (req, res) => {
 
     // Hold back the publication data, then compare the page before and after.
     for (const [file, selector] of [['index.html', '.hero-carousel'], ['research.html', '.pub-controls']]) {
-      for (const width of [320, 390, 600, 768]) {
+      for (const width of [320, 390, 600, 768, 1024, 1440]) {
         const slow = await context.newPage();
         let release;
         const held = new Promise(resolve => { release = resolve; });

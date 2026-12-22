@@ -295,7 +295,7 @@ function updateMemberButtons(list) {
   if (current.join("|") === ["", ...members].join("|")) return;
   box.innerHTML = `
     <span class="member-filter-label">People</span>
-    <button class="${activeMember ? "" : "active"}" data-member="">All members</button>
+    <button class="${activeMember ? "" : "active"}" data-member="" aria-label="All members">All</button>
     ${members.map(member => `<button class="${member === activeMember ? "active" : ""}" data-member="${escapeHTML(member)}">${escapeHTML(member)}</button>`).join("")}
   `;
   attachMemberFilterListeners();

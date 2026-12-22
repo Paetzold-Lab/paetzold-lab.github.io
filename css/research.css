@@ -166,6 +166,10 @@
   transition: background-color 150ms, color 150ms;
 }
 .pub-member-filters button { font-size: .84rem; padding-inline: 9px; }
+/* On a wide screen, all names share one line. */
+@media (min-width: 769px) {
+  .pub-member-filters button { border-inline-width: 3px; padding-inline: 8px; font-size: .83rem; }
+}
 .pub-filters button:focus-visible, .pub-member-filters button:focus-visible {
   outline-offset: -2px;
 }
