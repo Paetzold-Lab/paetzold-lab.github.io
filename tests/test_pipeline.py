@@ -302,6 +302,25 @@ class PipelineTests(unittest.TestCase):
         for authors, member in (("Robert Meyer, Anna Graf", graf), ("Chen Li, Chao Li", li), ("Chenjun Zhang, Xiao Li", li), ("Li Chen, Li XC", li), ("Joe Herten", herten), ("", li)):
             self.assertFalse(found(authors, member), authors)
 
+    def test_a_member_can_be_listed_only_with_a_co_author(self):
+        members = pipeline.load_members({"members": [{"name": "Ada Lee"}, {"name": "Ben Cho", "only_with": "Ada Lee"}, {"name": "Cem Kaya"}]})
+        rows = [
+            {"title": "Both", "authors": "B Cho, X Roe, A Lee", "source_members": ["Ben Cho"]},
+            {"title": "On both profiles, names cut off", "authors": "B Cho, X Roe, ...", "source_members": ["Ada Lee", "Ben Cho"]},
+            {"title": "With another member", "authors": "B Cho, C Kaya", "source_members": ["Ben Cho"]},
+            {"title": "Alone", "authors": "B Cho, X Roe", "source_members": ["Ben Cho"]},
+            {"title": "Another member alone", "authors": "C Kaya, X Roe", "source_members": ["Cem Kaya"]},
+        ]
+        with patch("builtins.print") as said:
+            kept = pipeline.normalize_publication_records(rows, members=members, allowed_categories={})
+        self.assertEqual([pub["title"] for pub in kept], ["Both", "On both profiles, names cut off", "With another member", "Another member alone"])
+        said.assert_called_once_with("left out: Alone (Ben Cho without Ada Lee)")
+        # The published list keeps to the rule as well.
+        members = pipeline.load_members(pipeline.load_json(pipeline.DEFAULT_CONFIG))
+        bound = [[member.name] for member in members if member.only_with]
+        published = pipeline.load_json(pipeline.DEFAULT_INPUT)["publications"]
+        self.assertEqual([pub["title"] for pub in published if pub["source_members"] in bound], [])
+
     def make_paper(self, title):
         """A two-page paper with a running head, a drawing with a label, and its caption."""
         doc = pipeline.paper_figures.pymupdf.open()

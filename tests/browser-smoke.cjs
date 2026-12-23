@@ -304,7 +304,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${origin}/research.html?member=Chenjun%20Li`);
+    await page.goto(`${origin}/research.html?member=Johannes%20C.%20Paetzold`);
     await page.waitForSelector('.pub-item');
     await page.setViewportSize({ width: 390, height: 844 });
     // Allow responsive layout to settle, including previously offscreen cards.
@@ -320,7 +320,7 @@ const server = http.createServer(async (req, res) => {
     await page.reload();
     await checkMobileResults();
     await page.waitForSelector('.pub-item');
-    assert.equal(await page.locator('.pub-member-filters .active').textContent(), 'Chenjun Li');
+    assert.equal(await page.locator('.pub-member-filters .active').textContent(), 'Johannes C. Paetzold');
     await page.locator('.pub-search input').fill('   MELD   ');
     await page.waitForFunction(() => document.querySelectorAll('.pub-item').length === 1);
     assert.ok((await page.locator('.pub-item h3').textContent()).includes('MELD'));
@@ -328,7 +328,7 @@ const server = http.createServer(async (req, res) => {
     await page.locator('.pub-search .clear-search').click();
     await page.waitForFunction(() => document.querySelectorAll('.pub-item').length === 5);
     assert.ok(await pubSearch.evaluate(input => !input.value && input === document.activeElement));
-    assert.equal(new URL(page.url()).searchParams.get('member'), 'Chenjun Li');
+    assert.equal(new URL(page.url()).searchParams.get('member'), 'Johannes C. Paetzold');
     assert.ok(!new URL(page.url()).searchParams.has('q'));
     await page.locator('.pagination-btn.next').click();
     const activePage = page.locator('.page-numbers [aria-current="page"]');

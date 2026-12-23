@@ -11,7 +11,7 @@ function showsFocus(element) {
   try { return element.matches(":focus-visible"); } catch { return element === document.activeElement; }
 }
 
-const SITE_VERSION = "20261222b";
+const SITE_VERSION = "20261222c";
 
 const SITE_SCRIPT_URL = document.currentScript?.src
   ? new URL(document.currentScript.src, document.baseURI)

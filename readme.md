@@ -121,7 +121,8 @@ is already in `data/publications.json`, delete it there as well.
 **Members, topics and the homepage.** `data/lab_members.json` holds the members with
 their `scholar_id`, and the topics. A new member's name also goes into `LAB_MEMBERS` in
 `js/publications.js` and, with their first paper, into the people buttons in
-`research.html`. The featured papers and their order are set by
+`research.html`. If a member has `only_with`, a refresh leaves out their new papers
+without that co-author, unless another member is an author too. The featured papers and their order are set by
 `PROMOTION_OVERRIDES` in `scripts/research_pipeline.py`. After a change there, run that
 script with `--representative --write`.
 

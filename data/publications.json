@@ -4465,82 +4465,6 @@
       "curated": true
     },
     {
-      "id": "auto_b967487767",
-      "title": "The Tenth NTIRE 2025 Efficient Super-Resolution Challenge Report",
-      "authors": "Bin Ren, Hang Guo, Lei Sun, Zongwei Wu, Radu Timofte, Yawei Li, Yao Zhang, Xinning Chai, Zhengxue Cheng, Yingsheng Qin, Yucai Yang, Li Song, Hongyuan Yu, Pufan Xu, Cheng Wan, Zhijuan Huang, Peng Guo, Shuyuan Cui, Chenjun Li, Xuehai Hu, Pan Pan, Xin Zhang, Heng Zhang, Qing Luo, Linyan Jiang, Haibo Lei, Qifang Gao, Yaqing Li, Weihua Luo, Tsing Li, Qing Wang, Yi Liu, Yang Wang, Hongyu An, Liou Zhang, Shijie Zhao, Lianhong Song, Long Sun, Jinshan Pan, Jiangxin Dong, Jinhui Tang, Jing Wei, Mengyang Wang, Ruilong Guo, Qian Wang, Qingliang Liu, Yang Cheng, Davinci, Enxuan Gu, Pinxin Liu, Yongsheng Yu, Hang Hua, Yunlong Tang, Shihao Wang, Yukun Yang, Zhiyu Zhang, Yukun Yang, Jiyu Wu, Jiancheng Huang, Yifan Liu, Yi Huang, Shifeng Chen, Rui Chen, Yi Feng, Mingxi Li, Cailu Wan, Xiangji Wu, Zibin Liu, Jinyang Zhong, Kihwan Yoon, Ganzorig Gankhuyag, Shengyun Zhong, Mingyang Wu, Renjie Li, Yushen Zuo, Zhengzhong Tu, Zongang Gao, Guannan Chen, Yuan Tian, Wenhui Chen, Weijun Yuan, Zhan Li, Yihang Chen, Yifan Deng, Ruting Deng, Yilin Zhang, Huan Zheng, Yanyan Wei, Wenxuan Zhao, Suiyi Zhao, Fei Wang, Kun Li, Yinggan Tang, Mengjie Su, Jae-hyeon Lee, Dong-Hyeop Son, Ui-Jin Choi, Tiancheng Shao, Yuqing Zhang, Mengcheng Ma, Donggeun Ko, Youngsang Kwak, Jiun Lee, Jaehwa Kwak, Yuxuan Jiang, Qiang Zhu, Siyue Teng, Fan Zhang, Shuyuan Zhu, Bing Zeng, David Bull, Jing Hu, Hui Deng, Xuan Zhang, Lin Zhu, Qinrui Fan, Weijian Deng, Junnan Wu, Wenqin Deng, Yuquan Liu, Zhaohong Xu, Jameer Babu Pinjari, Kuldeep Purohit, Zeyu Xiao, Zhuoyuan Li, Surya Vashisth, Akshay Dudhane, Praful Hambarde, Sachin Chaudhary, Satya Naryan Tazi, Prashant Patil, Santosh Kumar Vipparthi, Subrahmanyam Murala, Wei-Chen Shen, I-Hsiang Chen, Yunzhe Xu, Chen Zhao, Zhizhou Chen, Akram Khatami-Rizi, Ahmad Mahmoudi-Aznaveh, Alejandro Merino, Bruno Longarela, Javier Abad, Marcos V. Conde, Simone Bianco, Luca Cogo, Gianmarco Corti",
-      "year": 2025,
-      "venue": "NTIRE Workshop at CVPR 2025",
-      "doi": "10.1109/cvprw67362.2025.00095",
-      "abstract": "This paper presents a comprehensive review of the NTIRE 2025 Challenge on Single-Image Efficient Super-Resolution (ESR). The challenge aimed to advance the development of deep models that optimize key computational metrics, i.e., runtime, parameters, and FLOPs, while achieving a PSNR of at least 26.90 dB on the DIV2K_LSDIR_valid dataset and 26.99 dB on the DIV2K_LSDIR_test dataset. A robust participation saw 244 registered entrants, with 43 teams submitting valid entries. This report meticulously analyzes these methods and results, emphasizing groundbreaking advancements in state-of-the-art single-image ESR techniques. The analysis highlights innovative approaches and establishes benchmarks for future research in the field.",
-      "summary": "Reviews the NTIRE 2025 challenge on efficient single-image super-resolution, where teams cut runtime, parameters and operations while keeping a required image quality. Of 244 registered entrants, 43 teams submitted valid entries.",
-      "url": "https://doi.org/10.1109/cvprw67362.2025.00095",
-      "scholar_link": "/citations?view_op=view_citation&hl=en&user=BFxNMooAAAAJ&pagesize=100&citation_for_view=BFxNMooAAAAJ:2osOgNQ5qMEC",
-      "citations": 48,
-      "pdf_link": "https://openaccess.thecvf.com/content/CVPR2025W/NTIRE/papers/Ren_The_Tenth_NTIRE_2025_Efficient_Super-Resolution_Challenge_Report_CVPRW_2025_paper.pdf",
-      "categories": [
-        "reconstruction"
-      ],
-      "primary_category": "reconstruction",
-      "llm_tags": [
-        "super-resolution",
-        "efficient networks",
-        "challenge report",
-        "runtime optimization"
-      ],
-      "thumbnail": "images/publications/thumbnails/auto_b967487767.webp",
-      "thumbnail_source": "figure",
-      "featured": false,
-      "featuredOrder": 999,
-      "source_members": [
-        "Chenjun Li"
-      ],
-      "source": "google_scholar",
-      "curated": true,
-      "representative": true,
-      "representative_for": [
-        "Chenjun Li"
-      ]
-    },
-    {
-      "id": "auto_94aa0b5271",
-      "title": "DDEvENet: Evidence-based ensemble learning for uncertainty-aware brain parcellation using diffusion MRI",
-      "authors": "Chenjun Li, Dian Yang, Shun Yao, Shuyue Wang, Ye Wu, Le Zhang, Qiannuo Li, Kang Ik Kevin Cho, Johanna Seitz-Holland, Lipeng Ning, Jon Haitz Legarreta, Yogesh Rathi, Carl-Fredrik Westin, Lauren J. O’Donnell, Nir A. Sochen, Ofer Pasternak, Fan Zhang",
-      "year": 2025,
-      "venue": "Computerized Medical Imaging and Graphics",
-      "doi": "10.1016/j.compmedimag.2024.102489",
-      "abstract": "In this study, we developed an Evidential Ensemble Neural Network based on Deep learning and Diffusion MRI, namely DDEvENet, for anatomical brain parcellation. The key innovation of DDEvENet is the design of an evidential deep learning framework to quantify predictive uncertainty at each voxel during a single inference. To do so, we design an evidence-based ensemble learning framework for uncertainty-aware parcellation to leverage the multiple dMRI parameters derived from diffusion MRI. Using DDEvENet, we obtained accurate parcellation and uncertainty estimates across different datasets from healthy and clinical populations and with different imaging acquisitions. The overall network includes five parallel subnetworks, where each is dedicated to learning the FreeSurfer parcellation for a certain diffusion MRI parameter. An evidence-based ensemble methodology is then proposed to fuse the individual outputs. We perform experimental evaluations on large-scale datasets from multiple imaging sources, including high-quality diffusion MRI data from healthy adults and clinically diffusion MRI data from participants with various brain diseases (schizophrenia, bipolar disorder, attention-deficit/hyperactivity disorder, Parkinson's disease, cerebral small vessel disease, and neurosurgical patients with brain tumors). Compared to several state-of-the-art methods, our experimental results demonstrate highly improved parcellation accuracy across the multiple testing datasets despite the differences in dMRI acquisition protocols and health conditions. Furthermore, thanks to the uncertainty estimation, our DDEvENet approach demonstrates a good ability to detect abnormal brain regions in patients with lesions that are consistent with expert-drawn results, enhancing the interpretability and reliability of the segmentation results.",
-      "summary": "Combines five evidential subnetworks, one per diffusion MRI parameter, to parcellate the brain and estimate uncertainty at each voxel in a single inference. It improves parcellation accuracy across datasets and helps detect abnormal regions in patients with lesions.",
-      "url": "https://doi.org/10.1016/j.compmedimag.2024.102489",
-      "scholar_link": "/citations?view_op=view_citation&hl=en&user=BFxNMooAAAAJ&pagesize=100&citation_for_view=BFxNMooAAAAJ:d1gkVwhDpl0C",
-      "citations": 11,
-      "pdf_link": "https://arxiv.org/pdf/2409.07020",
-      "categories": [
-        "mri",
-        "segmentation",
-        "uncertainty"
-      ],
-      "primary_category": "mri",
-      "llm_tags": [
-        "brain parcellation",
-        "evidential deep learning",
-        "diffusion imaging",
-        "ensemble learning"
-      ],
-      "thumbnail": "images/publications/thumbnails/auto_94aa0b5271.webp",
-      "thumbnail_source": "figure",
-      "featured": false,
-      "featuredOrder": 999,
-      "source_members": [
-        "Chenjun Li"
-      ],
-      "source": "google_scholar",
-      "curated": true,
-      "representative": true,
-      "representative_for": [
-        "Chenjun Li"
-      ]
-    },
-    {
       "id": "auto_ebdd832b58",
       "title": "MELD: Multi-Task Equilibrated Learning Detector for AI-Generated Text",
       "authors": "Chenjun Li, Cheng Wan, Haomiao Chen, Johannes C. Paetzold",
@@ -4575,7 +4499,11 @@
       "source": "google_scholar",
       "curated": true,
       "promotion_rank": 4,
-      "demo_url": "https://anon-review-meld-2026-meld.static.hf.space/index.html"
+      "demo_url": "https://anon-review-meld-2026-meld.static.hf.space/index.html",
+      "representative": true,
+      "representative_for": [
+        "Chenjun Li"
+      ]
     },
     {
       "id": "auto_6295fd2b61",
@@ -4615,7 +4543,11 @@
       ],
       "source": "google_scholar",
       "curated": true,
-      "promotion_rank": 6
+      "promotion_rank": 6,
+      "representative": true,
+      "representative_for": [
+        "Chenjun Li"
+      ]
     },
     {
       "id": "auto_34383e3a2a",
@@ -4652,41 +4584,6 @@
         "Chenjun Li",
         "Johannes C. Paetzold",
         "Laurin Lux"
-      ],
-      "source": "google_scholar",
-      "curated": true
-    },
-    {
-      "id": "auto_a5a2902842",
-      "title": "Uncertainty-Aware Anatomical Brain Parcellation using Diffusion MRI",
-      "authors": "Chenjun Li, Ye Wu, Le Zhang, Qiannuo Li, Shuyue Wang, Shun Yao, Kang Ik Kevin Cho, Johanna Seitz-Holland, Lipeng Ning, Jon Haitz Legarreta, Yogesh Rathi, Carl-Fredrik Westin, Lauren J. O'Donnell, Ofer Pasternak, Fan Zhang",
-      "year": 2024,
-      "venue": "ISMRM Annual Meeting 2024 (abstract)",
-      "doi": "10.58530/2024/2223",
-      "abstract": "Motivation: While anatomical brain parcellation has long been performed using anatomical MRI and atlas-based approaches, deep learning methods together with diffusion MRI techniques can improve parcellation performance and interpretation of prediction uncertainty. Goal(s): Our goal is to design an uncertainty-aware deep learning network to utilize multiple diffusion MRI parameters for accurate brain parcellation while enabling voxel-level uncertainty estimation. Approach: We include five evidential deep learning subnetworks and perform an evidence-based ensemble for parcellation prediction and uncertainty estimation. Results: The results demonstrate our method’s superior parcellation performance over several state-of-the-art methods, its promising results in unseen patient scans, and potential applications in brain abnormality detection. Impact: The proposed approach enables improved accuracy in brain parcellation from diffusion MRI, facilitating the understanding of the human brain in health and disease. It may also serve as an effective tool for brain abnormality detection, fostering inquiries into uncertainty-quantified diagnostics.",
-      "summary": "Describes a network with five evidential subnetworks that uses several diffusion MRI parameters to parcellate the brain and estimate uncertainty at each voxel. It outperformed several existing methods and gave promising results on scans of unseen patients.",
-      "url": "https://doi.org/10.58530/2024/2223",
-      "scholar_link": "/citations?view_op=view_citation&hl=en&user=BFxNMooAAAAJ&pagesize=100&citation_for_view=BFxNMooAAAAJ:u-x6o8ySG0sC",
-      "citations": 0,
-      "pdf_link": "",
-      "categories": [
-        "mri",
-        "segmentation",
-        "uncertainty"
-      ],
-      "primary_category": "mri",
-      "llm_tags": [
-        "brain parcellation",
-        "evidential deep learning",
-        "diffusion imaging",
-        "ensemble learning"
-      ],
-      "thumbnail": "images/publications/thumbnails/auto_a5a2902842.webp",
-      "thumbnail_source": "card",
-      "featured": false,
-      "featuredOrder": 999,
-      "source_members": [
-        "Chenjun Li"
       ],
       "source": "google_scholar",
       "curated": true
@@ -6264,40 +6161,6 @@
       "curated": true
     },
     {
-      "id": "auto_82c4fa11ee",
-      "title": "Your Simulation Runs but Solves the Wrong Physics: Verifying What LLM-Generated Simulation Code Encodes",
-      "authors": "Zhenghan Song, Yulong Liu, Cheng Wan, Chenjun Li, Lingfu Liu, Yunyi Li, Congcong Yuan",
-      "year": 2026,
-      "venue": "arXiv",
-      "doi": "10.48550/arXiv.2605.09360",
-      "abstract": "Code generated by large language models (LLMs) is commonly accepted once it runs. We show that, for scientific simulation, this acceptance is unsafe. Running the single-shot outputs of three LLMs on MooseBench, a 220-case multiphysics benchmark that we release, we find that 41-60% of the MOOSE inputs that run, and 39-56% of those that run to completion, violate the expert reference: they run while solving a different problem. The gap persists in newer models such as GPT-6 Sol (68% of its runnable inputs), even when the model first writes down the specification it intends to implement. These violations usually change the solution: on a 98-case subset, 56 of 63 comparable violating outputs deviate from the reference solution by more than 1%, against 6 of 48 outputs that satisfy every check. Such failures are invisible to execution but checkable from the code. In MOOSE, each Kernel and boundary-condition object adds a known weak-form term, so our verifier reads the encoded PDE off the input and compares it with the intended one, with no solver run and no LLM judge. It accepts all 962 physics-preserving rewrites of the expert references and flags 1,286 of 1,313 physics-changing mutations without accepting any. As repair feedback, its report helps as much as the specification is right: checked against a model's own reading of the request, it can carry that reading's errors into the code; as they are corrected, it turns from worse than a self-check to better. We hope these results encourage verifying simulation code against the equations it is meant to solve, not only against whether it runs.",
-      "summary": "Finds that 41 to 60% of the runnable simulation inputs written by three language models solve a different problem than intended. A verifier reads the encoded equations from MOOSE input files and compares them with the intended ones, without running a solver.",
-      "url": "https://arxiv.org/abs/2605.09360",
-      "scholar_link": "/citations?view_op=view_citation&hl=en&user=BFxNMooAAAAJ&pagesize=100&citation_for_view=BFxNMooAAAAJ:eQOLeE2rZwMC",
-      "citations": 3,
-      "pdf_link": "https://arxiv.org/pdf/2605.09360",
-      "categories": [
-        "other"
-      ],
-      "primary_category": "other",
-      "llm_tags": [
-        "LLM-generated code",
-        "multiphysics simulation",
-        "code verification",
-        "partial differential equations",
-        "benchmark"
-      ],
-      "thumbnail": "images/publications/thumbnails/auto_82c4fa11ee.webp",
-      "thumbnail_source": "figure",
-      "featured": false,
-      "featuredOrder": 999,
-      "source_members": [
-        "Chenjun Li"
-      ],
-      "source": "google_scholar",
-      "curated": true
-    },
-    {
       "id": "auto_c18ad7a2df",
       "title": "AdaOPD: Mitigating Language-Style Gap in On-Policy Distillation for Medical VLM Post-Training",
       "authors": "Cheng Wan, Chenjun Li, Haomiao Chen, Rachit Saluja, Fengbei Liu, Johannes C. Paetzold, Qingyu Zhao",
@@ -7492,40 +7355,6 @@
       "curated": true
     },
     {
-      "id": "auto_8191d85288",
-      "title": "Artificial intelligences and human scientists exhibit complementary strengths in theory building",
-      "authors": "Ke Li, Spyros I. Zoumpoulis, Phanish Puranam, Philip Parker, Matthew Eshbaugh-Soha, Izzy Gainsburg, Michael Gilead, Igor Grossmann, Britt Hadar, Yoel Inbar, Almog Simchon, Robb Willer, Rui Ai, Ruicheng Ao, Gavin J. Bala, Matthew Bidwell, Shuang Cai, Kai Chang, Skyler Y. Chen, Cory J. Clark, Irmak Dai, Abhinandan Dalal, Connor Douglas, Alexis Du, Zhehang Du, Leyun Feng, Isabel Fernandez-Mateo, Linnea Gandhi, Cyrille Grumbach, Anmol Gupta, Vansh Gupta, Maria Hademer, Jay H. Hardy III, Chen Kai Huang, Jacob Xiangyu Jin, Ufuk Keskin, Na Hyun Kim, Mert Kobaş, Byounghoon Koh, Gabrielle Lamont-Dobbin, Gregory Lanzalotto, Sun Young Lee, Dingzhe Leng, Chenjun Li, Weiyuan Li, Zeyuan Li, Zhongyuan Liang, Ning Liu, Peihong Liu, Yuhan Liu, Jiuyao Lu, Wanteng Ma, Nicolas Martinet, Natnael Mulat, Christina A. Nguyen, Khai Nguyen, Quang Minh Nguyen, Naja Pape, Chanwoo Park, Stefanos Poulidis, Jeffrey Sanchez-Burks, Michael Schaerer, Isabelle Solal, Yanbo Song, Junghyo Sun, Qingyao Sun, Rui Sun, Roderick Swaab, Kevin Tan, Dequn Teng, Michelle A. Vaccaro, Robin Vigerbaeck, Xiaomeng Wang, Randol H. Yao, Duygu Yilmaz, Shun Yiu, Ecem Yucesoy, Allen Zang, Ruijia Zhang, Xilan Zhang, Yichi Zhang, Zhanhao Zhang, Eric Luis Uhlmann",
-      "year": 2026,
-      "venue": "arXiv",
-      "doi": "10.48550/arXiv.2609.32562",
-      "abstract": "We investigate the effectiveness of artificial intelligences (AI)-specifically large language models (LLMs)-relative to human scientists at high-level cognitive tasks in social science such as theory formulation, predictions of novel empirical results, and theory revision in response to new evidence. The research domain was academic discourse regarding gender and race inequality. Our findings, comparing 25 LLMs with 13 senior researchers and 60 doctoral scholars, reveal that the AIs outperformed most humans individually on most of the present tasks, while human theories were more diverse and exhibited greater gains in predictive accuracy from aggregation. AI-generated theories were more extensively elaborated, involving additional theoretical paths and latent variables, and were rated as higher quality than human theories by independent raters blinded to source. However, this theoretical complexity was in part ornamental, in that it was not associated with more accurate predictions about empirical patterns in data; in contrast, human scientists achieved greater predictive efficiency with simpler theories. The AIs were significantly more likely than human scientists to revise their theories to incorporate new evidence; human scientists updated their beliefs in a selective way that is sensitive to prior prediction errors. We speculate that the superior processing capacity of artificial intelligences makes them especially well-suited to tasks requiring grappling with complexity, but that the greater diversity of human ideas is essential to wise crowds and collective creativity.",
-      "summary": "Compares 25 large language models with 13 senior researchers and 60 doctoral scholars at building and revising social science theories. The models outperformed most individuals on most tasks, while human theories were more diverse and gained more from pooling.",
-      "url": "https://arxiv.org/abs/2609.32562",
-      "scholar_link": "/citations?view_op=view_citation&hl=en&user=BFxNMooAAAAJ&pagesize=100&citation_for_view=BFxNMooAAAAJ:WF5omc3nYNoC",
-      "citations": 0,
-      "pdf_link": "https://arxiv.org/pdf/2609.32562",
-      "categories": [
-        "other"
-      ],
-      "primary_category": "other",
-      "llm_tags": [
-        "theory building",
-        "social science",
-        "human-AI comparison",
-        "prediction of empirical results",
-        "inequality research"
-      ],
-      "thumbnail": "images/publications/thumbnails/auto_8191d85288.webp",
-      "thumbnail_source": "figure",
-      "featured": false,
-      "featuredOrder": 999,
-      "source_members": [
-        "Chenjun Li"
-      ],
-      "source": "google_scholar",
-      "curated": true
-    },
-    {
       "id": "auto_1055989e1e",
       "title": "Dendritic cell PD-L2 restrains intratumoral CD8⁺ T cell immunity",
       "authors": "Jinwoo Nah, Amanda Sun, Anushka Yadav, Adina Scheinfeld, Tamjeed Azad, Samuel Rose, Burkhard Becher, James W. Smithy, Michael A. Postow, Charlotte E. Ariyan, Yuri Pritykin, Chrysothemis C. Brown",
@@ -7745,7 +7574,7 @@
   ],
   "automation": {
     "pipeline": "scripts/research_pipeline.py",
-    "updated_at": "2026-12-22T20:37:59+00:00",
+    "updated_at": "2026-12-23T01:08:40+00:00",
     "members_config": "data/lab_members.json"
   }
 }

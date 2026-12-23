@@ -113,9 +113,6 @@
     "auto_d38237eae0": [
       "GeoPose: Patient-agnostic CTA-to-DSA registration through projection-space calibration"
     ],
-    "auto_82c4fa11ee": [
-      "Your Simulation Runs but Solves the Wrong Physics: PDE-Grounded Intent Verification for LLM-Generated Multiphysics Simulation Code"
-    ],
     "auto_7c94293ce4": [
       "Denoising diffusion-based MR to CT image translation enables whole spine vertebral segmentation in 2D and 3D without manual annotations."
     ],

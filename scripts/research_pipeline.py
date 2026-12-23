@@ -184,6 +184,7 @@ class LabMember:
     aliases: Tuple[str, ...] = ()
     min_year: int = 0
     exclude_title_patterns: Tuple[str, ...] = ()
+    only_with: str = ""  # Without this co-author, new papers by the member alone are left out.
 
     @classmethod
     def from_json(cls, data: Dict[str, Any]) -> "LabMember":
@@ -204,6 +205,7 @@ class LabMember:
                 for p in data.get("exclude_title_patterns", [])
                 if str(p).strip()
             ),
+            only_with=str(data.get("only_with", "")).strip(),
         )
 
 
@@ -849,6 +851,7 @@ def normalize_publication_records(
     normalized: List[Dict[str, Any]] = []
     allowed = set(allowed_categories.keys())
     left_out_ids = {stable_id(title) for title in left_out}
+    only_with = {member.name: member.only_with for member in members if member.only_with}
     for pub in publications:
         item = dict(pub)
         if normalize_title(trim(item.get("title"))) in left_out or trim(item.get("id")) in left_out_ids:
@@ -864,6 +867,10 @@ def normalize_publication_records(
             item["id"] = stable_id(title)
 
         item["source_members"] = canonical_source_members(item, members)
+        alone = item["source_members"][0] if len(item["source_members"]) == 1 else ""
+        if alone in only_with:
+            print(f"left out: {title} ({alone} without {only_with[alone]})")
+            continue
         if not item["source_members"]:
             # Keep the record, but audit will flag it. Some older papers lack
             # complete author metadata in Scholar.
@@ -1133,7 +1140,7 @@ def audit_publications(
             summary["only_scholar_link"] += 1
 
         title_lower = title.lower()
-        if "Chenjun Li" in source_members and ((year and year < 2024) or "visiopath" in title_lower):
+        if "Chenjun Li" in source_members and ((year and year < 2024) or "visiopath" in title_lower or len(source_members) == 1):
             summary["chenjun_policy_violations"] += 1
             pub_issues.append("chenjun_policy_violation")
 

@@ -54,6 +54,7 @@
       "scholar_id": "BFxNMooAAAAJ",
       "min_year": 2024,
       "exclude_title_patterns": ["visiopath"],
+      "only_with": "Johannes C. Paetzold",
       "aliases": ["Matt Li", "C Li", "C. Li"]
     },
     {
