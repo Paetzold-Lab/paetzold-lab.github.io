@@ -39,26 +39,30 @@ function doPost(e) {
     const body = parseBody_(e);
     const rejection = screen_(body);
     if (rejection) {
-      // Silent 200: telling a bot why it failed just helps it retry.
       console.warn('rejected submission: ' + rejection);
-      return reply_({ ok: true });
+      // Stay silent towards bots only. A person must hear that nothing was saved.
+      return reply_({ ok: /^(?:honeypot|invalid fill time)/.test(rejection) });
     }
 
     const entry = {
       timestamp: new Date(),
-      name: clip_(body.name, LIMITS.name),
+      // One line each, so that nobody can add false lines to the head of the email.
+      name: clip_(body.name, LIMITS.name).replace(/\s+/g, ' '),
       email: clip_(body.email, LIMITS.email),
       message: clip_(body.message, LIMITS.message),
-      page: clip_(body.page, LIMITS.page)
+      page: clip_(body.page, LIMITS.page).replace(/\s+/g, ' ')
     };
 
     const location = appendRow_(entry);
     // A mail failure must not report a saved submission as failed and invite
     // duplicate submissions. The sheet remains the source of truth.
     try {
-      notify_(entry, location);
+      if (!notify_(entry, location)) throw new Error('no email sent');
     } catch (err) {
       console.error('notification failed after saving submission: ' + err);
+      try { // The next email points to the messages that nobody was told about.
+        PropertiesService.getScriptProperties().setProperty('CONTACT_MISSED', 'yes');
+      } catch (again) { /* The message itself is saved. */ }
     }
     return reply_({ ok: true });
   } catch (err) {
@@ -165,11 +169,11 @@ function getSheet_() {
 
 function notify_(entry, location) {
   const recipients = notifyRecipients_();
-  if (!recipients.to) return;
+  if (!recipients.to) return false;
   const recipientCount = (recipients.to + ',' + recipients.cc).split(',').filter(Boolean).length;
   if (!withinEmailBudget_(recipientCount)) {
     console.warn('email budget reached; row saved but no notification sent');
-    return;
+    return false;
   }
 
   const when = Utilities.formatDate(
@@ -180,9 +184,15 @@ function notify_(entry, location) {
     ['Name', entry.name],
     ['Email', entry.email],
     ['Received', when],
-    ['Submitted from', entry.page || 'unknown'],
+    // Mail programs turn a bare address into a link by themselves.
+    ['Submitted from', httpURL_(entry.page) || (entry.page ? 'another address, see the sheet' : 'unknown')],
     ['Sheet row', String(location.row)]
   ];
+  const props = PropertiesService.getScriptProperties();
+  const missed = props.getProperty('CONTACT_MISSED');
+  if (missed) {
+    facts.push(['Please note', 'Earlier messages were saved without an email. They are only in the sheet.']);
+  }
 
   const text = ['New message from the Paetzold Lab website.', '']
     .concat(facts.map(function (fact) { return pad_(fact[0] + ':', 17) + fact[1]; }))
@@ -208,6 +218,8 @@ function notify_(entry, location) {
     name: 'Paetzold Lab website',
     replyTo: entry.email
   });
+  if (missed) props.deleteProperty('CONTACT_MISSED');
+  return true;
 }
 
 function pad_(value, width) {
@@ -273,10 +285,10 @@ function esc_(value) {
     .replace(/'/g, '&#39;');
 }
 
-/* Only http(s) links become clickable; anything else stays plain text. */
+/* Only addresses of this site become clickable; anything else stays plain text. */
 function httpURL_(value) {
   const raw = clip_(value, LIMITS.page).replace(/[\u0000-\u0020\u007f]+/g, "");
-  return /^https?:\/\/[^\s]+$/i.test(raw) ? raw : null;
+  return /^https:\/\/paetzold-lab\.github\.io\//i.test(raw) ? raw : null;
 }
 
 /* NOTIFY_EMAIL and NOTIFY_CC each accept a comma-separated list of addresses. */

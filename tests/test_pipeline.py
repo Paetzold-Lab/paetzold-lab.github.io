@@ -191,6 +191,15 @@ class PipelineTests(unittest.TestCase):
         left_out = {pipeline.normalize_title(raw)}
         self.assertEqual(pipeline.normalize_publication_records(merged, members=[], allowed_categories={}, left_out=left_out), [])
 
+    def test_a_new_title_that_resembles_a_known_one_is_reported(self):
+        known = {"id": "pub1", "title": "Counting synthetic vessels with a robust graph method"}
+        rows = [{"id": "a", "title": "A robust graph method for counting synthetic vessels in 3D"},
+                {"id": "b", "title": "Counting synthetic vessels with one robust graph method"}]
+        with redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(len(pipeline.merge_publications([known], rows)), 3)
+        self.assertEqual(said.getvalue().count("same_paper"), 1, said.getvalue())
+        self.assertIn(rows[1]["title"], said.getvalue())
+
     def test_a_refresh_leaves_checked_papers_and_chosen_pictures_alone(self):
         checked = {"id": "pub1", "title": "Checked", "curated": True, "thumbnail": "a.webp", "thumbnail_source": "figure"}
         waiting = {"id": "pub2", "title": "New", "thumbnail": "b.webp", "thumbnail_source": "card"}
@@ -320,6 +329,52 @@ class PipelineTests(unittest.TestCase):
         bound = [[member.name] for member in members if member.only_with]
         published = pipeline.load_json(pipeline.DEFAULT_INPUT)["publications"]
         self.assertEqual([pub["title"] for pub in published if pub["source_members"] in bound], [])
+
+    def test_profiles_are_read_to_their_end_or_reported(self):
+        members = [pipeline.LabMember(name, scholar_id=number) for name, number in (("Ada Lee", "long"), ("Ben Cho", "half"), ("Cem Kaya", "robot"))]
+        table = lambda count: '<table id="gsc_a_b">' + '<tr class="gsc_a_tr"><td><a class="gsc_a_at">A paper</a></td></tr>' * count + "</table>"
+        members[0].exclude_title_patterns = ("another subject",)  # A hidden entry is not the end of the profile.
+        pages = {"long": [table(2).replace("A paper", "Another subject", 1), table(2), table(0)], "half": [table(2), None], "robot": ["<h1>Please show you are not a robot</h1>"]}
+        answer = lambda url: pages[url.split("user=")[1].split("&")[0]][int(url.split("cstart=")[1].split("&")[0]) // 2]
+        for chosen, rows, missing in (("", 5, ["Ben Cho", "Cem Kaya"]), ("Ada", 3, ["Ben Cho", "Cem Kaya"]), ("Adda", 0, ["Ada Lee", "Ben Cho", "Cem Kaya"])):
+            unread = []
+            with self.subTest(member=chosen), patch.object(pipeline, "fetch_html", side_effect=answer), redirect_stderr(io.StringIO()):
+                found = pipeline.collect_from_scholar(members, max_pages=10, page_size=2, request_delay=0, member_filter=chosen, unread=unread)
+                self.assertEqual((len(found), unread), (rows, missing))
+
+    def test_a_paper_is_recognised_by_its_scholar_entry_and_in_every_alphabet(self):
+        link = "/citations?view_op=view_citation&user=x&citation_for_view=x:abc-1"
+        known = {"id": "pub1", "title": "The published title", "scholar_link": link, "curated": True}
+        other = {"id": "pub2", "title": "\u8840\u7ba1\u5206\u5272", "curated": True}
+        merged = pipeline.merge_publications([known, other], [{"title": "Title of the preprint", "scholar_link": link, "citations": 3}])
+        self.assertEqual(merged, [{**known, "citations": 3}, other])
+
+    def test_citations_can_fall_after_a_complete_refresh(self):
+        known = {"id": "pub1", "title": "A paper", "citations": 9, "curated": True}
+        for counts, complete, expected in (((4, 7), True, 7), ((7, 4), True, 7), ((0, 7), True, 7), ((4, 7), False, 9)):
+            rows = [{"title": "A paper", "citations": count} for count in counts]
+            self.assertEqual(pipeline.merge_publications([known], rows, complete=complete)[0]["citations"], expected, counts)
+
+    def test_only_a_complete_refresh_moves_the_date_and_lowers_citations(self):
+        old = "2026-08-29T12:00:00+00:00"
+        config, source, preview = (self.root / name for name in ("config.json", "source.json", "preview.json"))
+        config.write_text(json.dumps({"categories": {}, "members": [{"name": "Ada Lee", "scholar_id": "x"}]}))
+        source.write_text(json.dumps({"last_updated": old, "publications": [{"id": "pub1", "title": "A paper", "citations": 9, "curated": True}]}))
+        options = ["pipeline", "--collect-scholar", "--config", str(config), "--input", str(source), "--preview-output", str(preview)]
+        for missing, citations in (([], 4), (["Ada Lee"], 9)):
+            def collect(members, *, unread, **_):
+                unread.extend(missing)
+                return [{"title": "A paper", "citations": 4}]
+            with patch.object(sys, "argv", options), patch.object(pipeline, "collect_from_scholar", collect), redirect_stderr(io.StringIO()):
+                pipeline.main()
+            result = json.loads(preview.read_text())
+            self.assertEqual((result["publications"][0]["citations"], result["last_updated"] == old), (citations, bool(missing)))
+
+    def test_the_registry_needs_lists_of_titles(self):
+        path = self.root / "registry.json"
+        path.write_text(json.dumps({"same_paper": {"pub1": "One title"}}))
+        with self.assertRaisesRegex(SystemExit, "pub1"):
+            pipeline.load_registry(path)
 
     def make_paper(self, title):
         """A two-page paper with a running head, a drawing with a label, and its caption."""

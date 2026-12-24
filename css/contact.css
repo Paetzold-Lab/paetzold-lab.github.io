@@ -8,7 +8,6 @@
 .contact-page {
   padding: 2rem 0;
   padding-top: calc(var(--header-height) + 2rem);
-  min-height: calc(100dvh - var(--header-height));
   background: var(--color-bg);
 }
 
@@ -131,6 +130,11 @@
   color: var(--color-accent);
 }
 
+/* Browsers paint fields that they fill in blue or yellow. */
+.form-group input:-webkit-autofill {
+  box-shadow: inset 0 0 0 100px #fff;
+}
+
 .form-group textarea {
   min-height: 120px;
   resize: vertical;
@@ -166,31 +170,25 @@
   width: 100%;
   min-height: 400px;
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: #f7f7f7;
 }
 
-.map-section::after {
-  content: "Cornell Tech, New York";
-  position: absolute;
-  left: 1rem;
-  bottom: 1rem;
-  z-index: 1;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--color-text);
+.map-label {
+  padding: 0.8rem 1.5rem;
+  border-top: 1px solid var(--color-border);
+  background: #fff;
   font-size: 0.85rem;
+  font-style: normal;
   font-weight: 600;
-  pointer-events: none;
 }
 
 .map-container {
   position: relative;
   width: 100%;
-  height: 100%;
-  border-radius: var(--border-radius-lg);
+  flex: 1;
   overflow: hidden;
   box-shadow: none;
 }
@@ -225,11 +223,15 @@
   .contact-section { padding: 3rem 0; }
   .contact-page { padding: calc(var(--header-height) + 1.25rem) 0 1.5rem; }
   .typing-title { font-size: 1.5rem !important; width: auto; }
-  .contact-container { grid-template-columns: minmax(0, 1fr); min-height: auto; gap: 1.5rem; padding: 0 1rem; }
+  .contact-container { grid-template-columns: minmax(0, 1fr); min-height: auto; gap: 1.5rem; }
   .contact-form-section { padding: 1.5rem; min-height: 400px; }
-  .map-section { min-height: 0; height: 200px; }
+  .map-section { min-height: 0; height: 260px; }
   .form-group { margin-bottom: 1.5rem; }
   .submit-btn { width: 100%; }
+}
+
+@media (max-width: 480px) {
+  .contact-container { padding: 0 1rem; }
 }
 
 @media (forced-colors: active) {
@@ -237,8 +239,10 @@
   .focus-border { background: CanvasText; forced-color-adjust: none; }
   .submit-btn { border: 1px solid ButtonText; }
 }
-.form-status { margin-top: 1rem; font-size: 0.95rem; line-height: 1.5; }
-.form-status:empty { display: none; }
+.form-status { margin-top: 1rem; scroll-margin-bottom: 2.75rem; font-size: 0.95rem; line-height: 1.5; }
+.form-group + .form-status { margin: -1rem 0 2rem; scroll-margin-top: 5.5rem; } /* together with the field above */
+/* Not display: none. Screen readers only read out changes in a region that they already know. */
+.form-status:empty { margin: 0; }
 .contact-alternative { margin-top: 1.25rem; font-size: 0.95rem; overflow-wrap: anywhere; }
 .contact-alternative a { text-decoration: underline; text-underline-offset: 3px; }
-.contact-form[aria-busy="true"] .submit-btn { cursor: progress; }
+.submit-btn:disabled { cursor: progress; }

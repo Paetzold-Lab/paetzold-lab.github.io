@@ -30,7 +30,7 @@ const HERO_IMAGE_SETS = {
   ],
   auto_6295fd2b61: [
     { src: "./images/publications/hero/auto_6295fd2b61-primary.webp", label: "Synthetic vasculature reasoning framework" },
-    { src: "./images/publications/hero/auto_6295fd2b61-pathology.webp", label: "Synthetic DR pathologies" },
+    { src: "./images/publications/hero/auto_6295fd2b61-pathology.webp", label: "Synthetic signs of diabetic retinopathy" },
     { src: "./images/publications/hero/auto_6295fd2b61-reasoning.webp", label: "OCTA reasoning example" }
   ],
   pub119: [
@@ -145,14 +145,12 @@ function heroCollageItems(pub) {
     .slice(0, classes.length);
   return uniqueItems.map((item, offset) => {
     const figureLabel = item.label || pub?.title || "Featured research figure";
-    const fullLabel = item.label ? `${pub?.title || "Featured research"} - ${item.label}` : figureLabel;
     const src = normalizeLink(item.src) || publicationImage(pub);
     return {
       className: classes[offset],
       src: versionedImage(src),
       position: item.position || "center",
-      title: figureLabel,
-      ariaLabel: fullLabel
+      title: figureLabel
     };
   });
 }
@@ -172,7 +170,7 @@ function bindPreviewPull(modal) {
     shade?.cancel();
     motion = shade = null;
     dialog.style.translate = "";
-    backdrop.style.opacity = "";
+    backdrop.style.cssText = "";
   }
 
   function zoomChanged() {
@@ -202,7 +200,7 @@ function bindPreviewPull(modal) {
     if (!drag.active) return;
     drag.offset = Math.max(0, drag.start + dy);
     if (!reduced.matches) dialog.style.translate = `0 ${drag.offset}px`;
-    backdrop.style.opacity = String(1 - .55 * Math.min(1, drag.offset / drag.threshold));
+    backdrop.style.cssText = `opacity: ${1 - .55 * Math.min(1, drag.offset / drag.threshold)}; transition: none`;
   }
 
   surface.addEventListener("pointermove", event => {
@@ -220,7 +218,7 @@ function bindPreviewPull(modal) {
     const dismiss = up && active && offset > 24 && offset + speed * .12 > threshold;
     const opacity = backdrop.style.opacity;
     dialog.style.translate = "";
-    backdrop.style.opacity = "";
+    backdrop.style.cssText = "";
     if (dismiss) closePaperZoom();
     if (!offset || reduced.matches) return;
     if (dismiss) {
@@ -265,6 +263,7 @@ function ensurePaperZoomModal() {
   if (!modal.dataset.bound) {
     modal.querySelector(".paper-zoom-backdrop")?.addEventListener("click", closePaperZoom);
     modal.querySelector(".paper-zoom-close")?.addEventListener("click", closePaperZoom);
+    document.dispatchEvent(new CustomEvent("controls-added"));
     document.addEventListener("keydown", event => {
       if (!modal.classList.contains("is-open")) return;
       if (event.key === "Escape") {
@@ -374,9 +373,9 @@ function renderHeroPublications(pubs) {
     return `
       <div class="carousel-slide paper-slide" aria-hidden="true" inert>
         <div class="paper-bg">
-          <div class="paper-collage" data-paper-id="${escapeHTML(pub.id || "")}" data-image-count="${collageItems.length}" aria-label="Featured research image collage for ${escapeHTML(pub.title || "paper")}">
+          <div class="paper-collage" data-paper-id="${escapeHTML(pub.id || "")}" data-image-count="${collageItems.length}" role="group" aria-label="Featured research image collage for ${escapeHTML(pub.title || "paper")}">
             ${collageItems.map(item => `
-              <button type="button" class="paper-collage-frame ${item.className}" style="--paper-image-position:${escapeHTML(item.position)}" data-zoom-title="${escapeHTML(item.title)}" aria-label="Preview ${escapeHTML(item.ariaLabel)}">
+              <button type="button" class="paper-collage-frame ${item.className}" style="--paper-image-position:${escapeHTML(item.position)}" data-zoom-title="${escapeHTML(item.title)}" aria-label="Preview ${escapeHTML(item.title)}">
                 <img src="${escapeHTML(item.src)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_PUBLICATION_IMAGE}';">
               </button>`).join("")}
           </div>
@@ -409,7 +408,7 @@ function renderHeroPublications(pubs) {
 
   window.initializeCarousel?.();
   bindPaperCollageZoom(wrap);
-  document.dispatchEvent(new CustomEvent("hero-ready"));
+  document.dispatchEvent(new CustomEvent("controls-added"));
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

@@ -6,7 +6,7 @@
 }
 
 .research-intro {
-  max-width: 1060px;
+  max-width: calc(var(--max-width-content) - 2 * var(--spacing-md));
   margin: 0 auto;
   text-align: left;
   display: grid;
@@ -33,7 +33,7 @@
   left: 0;
   transform: none;
   width: 60px;
-  height: 2px;
+  height: 3px;
   background: var(--color-accent);
 }
 
@@ -52,11 +52,11 @@
 @media (max-width: 768px) {
   .research-intro h2 { font-size: 2rem; }
   .research-description { font-size: 1rem; }
-  .research-showcase { padding: 3.5rem 1.2rem; }
+  .research-showcase { padding: 3.5rem 2rem; }
   .research-intro { grid-template-columns: 1fr; gap: 1.5rem; }
 }
 
 @media (max-width: 480px) {
-  .research-intro h2 { font-size: 1.8rem; }
+  .research-intro h2 { font-size: 1.75rem; }
   .research-showcase { padding: 3rem 1rem; }
 }

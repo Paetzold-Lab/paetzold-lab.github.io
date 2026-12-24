@@ -20,18 +20,19 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://paetzold-lab.github.io/join_us.html" />
   <meta property="og:image" content="https://paetzold-lab.github.io/images/team/paetzold-lab-group-2026.jpg" />
+  <meta property="og:image:alt" content="Members of the Paetzold Lab at Cornell Tech in New York" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Join Us - Paetzold Lab" />
   <meta name="twitter:description" content="Open positions and collaboration opportunities for researchers and students at Paetzold Lab." />
   <meta name="twitter:image" content="https://paetzold-lab.github.io/images/team/paetzold-lab-group-2026.jpg" />
 
-  <link rel="stylesheet" href="css/style.css?v=20261222c" />
-  <link rel="stylesheet" href="css/joinus.css?v=20261222c" />
-  <link rel="stylesheet" href="css/contact.css?v=20261222c" />
-  <script src="js/site-utils.js?v=20261222c" defer></script>
-  <script src="js/glass.js?v=20261222c" defer></script>
-  <script src="js/components.js?v=20261222c" defer></script>
-  <script src="js/main.js?v=20261222c" defer></script>
+  <link rel="stylesheet" href="css/style.css?v=20261224a" />
+  <link rel="stylesheet" href="css/joinus.css?v=20261224a" />
+  <link rel="stylesheet" href="css/contact.css?v=20261224a" />
+  <script src="js/site-utils.js?v=20261224a" defer></script>
+  <script src="js/glass.js?v=20261224a" defer></script>
+  <script src="js/components.js?v=20261224a" defer></script>
+  <script src="js/main.js?v=20261224a" defer></script>
 </head>
 <body>
   <!-- Component placeholders -->
@@ -52,7 +53,7 @@
     </nav>
 
     <div class="nav-right">
-      <button hidden class="search-btn" aria-label="Open search"><svg class="control-icon search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg></button>
+      <button class="search-btn" aria-label="Open search"><svg class="control-icon search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg></button>
     </div>
   </div>
 
@@ -79,7 +80,7 @@
           <p class="requirements">Requirements:</p>
           <ul>
             <li>PhD in Computer Science or related field</li>
-            <li>Strong publication record (this typically includes first author publications in CVPR, ICCV, NeurIPS, ICLR, MICCAI, …) </li>
+            <li>Strong publication record (this typically includes first-author publications in CVPR, ICCV, NeurIPS, ICLR, MICCAI, …) </li>
             <li>Extensive programming experience in PyTorch or similar</li>
           </ul>
         </div>
@@ -88,7 +89,7 @@
       <div class="position-card phd">
         <div class="position-content">
             <h2>Graduate Students</h2>
-            <p>Cornell University handles all PhD admissions centrally. See the <a href="https://gradschool.cornell.edu/admissions/" class="link-emphasis" target="_blank" rel="noopener">Graduate School admissions page</a> for details.</p>
+            <p>Please apply to a PhD program at the <a href="https://gradschool.cornell.edu/admissions/" class="link-emphasis" target="_blank" rel="noopener">Cornell Graduate School</a> or the <a href="https://gradschool.weill.cornell.edu/admissions/doctoral-program-admissions" class="link-emphasis" target="_blank" rel="noopener">Weill Cornell Graduate School</a>. Deadlines differ, but most are in December.</p>
             <p>If you are already a Cornell PhD or master’s student and would like to work with us, please contact us directly.</p>
             <p class="requirements">Requirements:</p>
             <ul>
@@ -117,7 +118,7 @@
         <h2 class="typing-title">Send us a message</h2>
         <form class="contact-form" id="contact-form">
           <div class="form-group">
-            <input type="text" id="name" name="name" placeholder=" " required autocomplete="name" maxlength="120">
+            <input type="text" id="name" name="name" placeholder=" " required autocomplete="name" autocapitalize="words" maxlength="120" dir="auto">
             <label for="name">Your Name</label>
             <span class="focus-border"></span>
           </div>
@@ -129,7 +130,7 @@
           </div>
           
           <div class="form-group">
-            <textarea id="message" name="message" placeholder=" " required minlength="10" maxlength="4000"></textarea>
+            <textarea id="message" name="message" placeholder=" " required minlength="10" dir="auto"></textarea>
             <label for="message">Your Message</label>
             <span class="focus-border"></span>
           </div>
@@ -146,9 +147,11 @@
         <div class="map-container">
           <iframe
             title="Map showing the Cornell Tech campus"
-            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3022.29052440226!2d-73.95881038718849!3d40.75563443482199!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x89c259ba857dd7a7%3A0xa9377b1a9772ce08!2sCornell%20Tech!5e0!3m2!1sen!2sus!4v1736203182370!5m2!1sen!2sus"
-            width="100%" height="100%" class="map-frame" allowfullscreen="" loading="lazy"></iframe>
+            data-src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3022.29052440226!2d-73.95881038718849!3d40.75563443482199!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x89c259ba857dd7a7%3A0xa9377b1a9772ce08!2sCornell%20Tech!5e0!3m2!1sen!2sus!4v1736203182370!5m2!1sen!2sus"
+            class="map-frame" allowfullscreen="" loading="lazy"></iframe>
+          <noscript><iframe title="Map showing the Cornell Tech campus" src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3022.29052440226!2d-73.95881038718849!3d40.75563443482199!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x89c259ba857dd7a7%3A0xa9377b1a9772ce08!2sCornell%20Tech!5e0!3m2!1sen!2sus!4v1736203182370!5m2!1sen!2sus" class="map-frame" allowfullscreen="" loading="lazy"></iframe></noscript>
         </div>
+        <address class="map-label">Cornell Tech, New&nbsp;York</address>
       </section>
     </div>
   </section>

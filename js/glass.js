@@ -685,7 +685,7 @@
     initInteractions();
     if (!canRefract) return;
     scan();
-    document.addEventListener("hero-ready", scan, { once: true });
+    document.addEventListener("controls-added", scan);
     reducedTransparency.addEventListener("change", () => {
       document.querySelectorAll(SELECTOR).forEach(element => tracked.has(element) && applyLens(element));
     });

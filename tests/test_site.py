@@ -93,6 +93,8 @@ class SiteTests(unittest.TestCase):
         ids = [pub["id"] for pub in data["publications"]]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(ids)
+        numbers = [pub["arxiv"] for pub in data["publications"] if "arxiv" in pub]
+        self.assertEqual(len(numbers), len(set(numbers)), "two records have the same arXiv number")
         for pub in data["publications"]:
             with self.subTest(id=pub["id"]):
                 self.assertTrue(pub["title"].strip())
@@ -101,6 +103,7 @@ class SiteTests(unittest.TestCase):
                     self.assertIsInstance(values, list)
                     self.assertTrue(all(isinstance(value, str) for value in values))
                 self.assertTrue(set(pub.get("categories") or []) <= set(data["categories"]))
+                self.assertRegex(pub.get("arxiv", "0000.00000"), r"^\d{4}\.\d{4,5}$")
                 image = pub.get("thumbnail") or "images/publications/default.png"
                 self.assertFalse(urlsplit(image).scheme, "remote thumbnails are blocked by the site's CSP")
                 self.assertTrue((ROOT / image.removeprefix("./")).is_file(), image)
@@ -142,9 +145,12 @@ class SiteTests(unittest.TestCase):
                 continue
             fields = {a.get("name"): a for tag, a in elements if tag in ("input", "textarea")}
             with self.subTest(page=page.name):
-                for name, limit in (("name", "120"), ("email", "200"), ("message", "4000")):
+                for name, limit in (("name", "120"), ("email", "200")):
                     self.assertEqual(fields[name]["maxlength"], limit)
                     self.assertIn("required", fields[name])
+                self.assertIn("required", fields["message"])
+                # js/main.js checks the length. A maxlength would cut a pasted text without a word.
+                self.assertNotIn("maxlength", fields["message"])
                 self.assertEqual(fields["message"]["minlength"], "10")
 
 

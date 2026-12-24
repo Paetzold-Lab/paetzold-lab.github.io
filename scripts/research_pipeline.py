@@ -149,18 +149,21 @@ CATEGORY_PATTERNS: Dict[str, List[str]] = {
     ],
 }
 
-# The papers of the homepage strip, in this order.
+# The papers of the homepage strip, in this order. The first eight also lead the research list.
+FEATURED: List[str] = [
+    "auto_482c89c131",  # Adina Scheinfeld, MICCAI
+    "auto_09034b913d",  # Laurin Lux and Alexander Berger, MIDL
+    "auto_74ca8cdcb0",  # Lucas Stoffl, VERITAS
+    "auto_82686f45e6",  # Roel van Herten, MIDL
+    "auto_ebdd832b58",  # Chenjun Li, MELD (after the other members on purpose)
+    "pub002",  # clDice
+    "auto_6295fd2b61",  # Chenjun Li, MIDL (later on purpose)
+    "pub119",  # Medical VLM
+    "auto_d99c05eb0a",  # VerSe
+    "pub001",  # Whole mouse brain vasculature
+]
 PROMOTION_OVERRIDES: Dict[str, Dict[str, Any]] = {
-    "auto_482c89c131": {"featuredOrder": 0, "promotion_rank": 0},  # Adina Scheinfeld, MICCAI
-    "auto_09034b913d": {"featuredOrder": 1, "promotion_rank": 1},  # Laurin Lux and Alexander Berger, MIDL
-    "auto_74ca8cdcb0": {"featuredOrder": 2, "promotion_rank": 2},  # Lucas Stoffl, VERITAS
-    "auto_82686f45e6": {"featuredOrder": 3, "promotion_rank": 3},  # Roel van Herten, MIDL
-    "auto_ebdd832b58": {"featuredOrder": 4, "promotion_rank": 4},  # Chenjun Li, MELD (after the other members on purpose)
-    "pub002": {"featuredOrder": 5, "promotion_rank": 5},  # clDice
-    "auto_6295fd2b61": {"featuredOrder": 6, "promotion_rank": 6},  # Chenjun Li, MIDL (later on purpose)
-    "pub119": {"featuredOrder": 7, "promotion_rank": 7},  # Medical VLM
-    "auto_d99c05eb0a": {"featuredOrder": 8},  # VerSe
-    "pub001": {"featuredOrder": 9},  # Whole mouse brain vasculature
+    pub_id: {"featuredOrder": place, **({"promotion_rank": place} if place < 8 else {})} for place, pub_id in enumerate(FEATURED)
 }
 
 DEPRIORITIZED_FEATURED_IDS = {
@@ -238,8 +241,8 @@ def write_json_atomic(path: Path, data: Dict[str, Any]) -> None:
 
 def normalize_title(title: str) -> str:
     text = re.sub(r"\s+", " ", title.lower()).strip()
-    text = re.sub(r"[^a-z0-9]+", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+    # A title in another alphabet stays as it is. As an empty text it would be dropped.
+    return re.sub(r"[^a-z0-9]+", " ", text).strip() or text
 
 
 def stable_id(title: str) -> str:
@@ -390,6 +393,9 @@ def canonical_source_members(pub: Dict[str, Any], members: List[LabMember]) -> L
 def load_registry(path: Path) -> Tuple[Dict[str, str], Set[str]]:
     """Other titles of known papers (title -> record id) and titles left out on purpose."""
     data = load_json(path) if path.exists() else {}
+    for pub_id, titles in (data.get("same_paper") or {}).items():
+        if not isinstance(titles, list):
+            raise SystemExit(f"{path.name}: same_paper needs a list of titles for {pub_id}")
     aliases = {
         normalize_title(title): pub_id
         for pub_id, titles in (data.get("same_paper") or {}).items()
@@ -487,37 +493,46 @@ def collect_from_scholar(
     page_size: int,
     request_delay: float,
     member_filter: Optional[str] = None,
+    unread: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
+    """The entries of all profiles. `unread` receives the members whose profile was not read to its end."""
     collected: List[Dict[str, Any]] = []
-    selected = list(members)
-    if member_filter:
-        needle = member_filter.lower()
-        selected = [
-            m
-            for m in selected
-            if needle in m.name.lower() or needle == m.scholar_id.lower()
-        ]
+    unread = [] if unread is None else unread
+    needle = (member_filter or "").lower()
 
-    for member in selected:
+    for member in members:
         if not member.scholar_id:
             print(f"skip: no Scholar ID configured for {member.name}")
             continue
+        if needle and needle not in member.name.lower() and needle != member.scholar_id.lower():
+            unread.append(member.name)
+            continue
 
         print(f"collect: {member.name} ({member.scholar_id})")
+        complete = False
         for page_index in range(max_pages):
             url = scholar_profile_url(member.scholar_id, page_index * page_size, page_size)
             html = fetch_html(url)
-            if not html:
-                break
-            page_pubs = parse_scholar_profile(html, member)
-            if not page_pubs:
-                break
+            page_pubs = parse_scholar_profile(html, member) if html else []
             collected.extend(page_pubs)
-            print(f"  page {page_index + 1}: {len(page_pubs)} rows")
-            if len(page_pubs) < page_size:
+            if page_pubs:
+                print(f"  page {page_index + 1}: {len(page_pubs)} rows")
+            rows = len(BeautifulSoup(html or "", "html.parser").select(".gsc_a_tr"))  # Also those that min_year and the patterns hide.
+            if rows < page_size:
+                # A profile ends with a short table. Without any table Scholar showed something else.
+                complete = bool(rows) or "gsc_a_b" in (html or "")
                 break
             time.sleep(request_delay)
+        if not complete:
+            unread.append(member.name)
+            print(f"warn: the profile of {member.name} was not read to its end", file=sys.stderr)
     return collected
+
+
+def scholar_entry(pub: Dict[str, Any]) -> str:
+    """Google Scholar's own number of an entry. It stays the same when the title changes."""
+    found = re.search(r"citation_for_view=([\w-]+:[\w-]+)", trim(pub.get("scholar_link")))
+    return found.group(1) if found else ""
 
 
 def merge_publications(
@@ -527,6 +542,7 @@ def merge_publications(
     overwrite: bool = False,
     aliases: Optional[Dict[str, str]] = None,
     left_out: Iterable[str] = (),
+    complete: bool = False,
 ) -> List[Dict[str, Any]]:
     by_title: Dict[str, Dict[str, Any]] = {}
     order: List[str] = []
@@ -546,16 +562,24 @@ def merge_publications(
         order.append(key)
 
     title_of = {publication_id(pub): key for key, pub in by_title.items()}
+    title_of.update({scholar_entry(pub): key for key, pub in by_title.items() if scholar_entry(pub)})
+    counted: Set[str] = set()
     for pub in incoming:
         key = normalize_title(trim(pub.get("title")))
         if key not in by_title:
             # A record keeps the id of the title it arrived with, also after that title was corrected.
-            key = title_of.get((aliases or {}).get(key) or publication_id(pub), key)
+            key = title_of.get((aliases or {}).get(key) or publication_id(pub)) or title_of.get(scholar_entry(pub), key)
         if not key or key in left_out:
             continue
         if key not in by_title:
+            similar = difflib.get_close_matches(key, by_title, n=1, cutoff=0.75)
+            if similar:
+                twin = by_title[similar[0]]
+                print(f'warn: "{pub["title"]}" is new, but looks like {publication_id(twin)}, "{twin["title"]}". '
+                      f"If it is the same paper, add the new title to same_paper in data/{REGISTRY_PATH.name}.", file=sys.stderr)
             by_title[key] = pub
             order.append(key)
+            counted.add(key)
             continue
 
         current = by_title[key]
@@ -567,7 +591,13 @@ def merge_publications(
         else:
             merged = {**pub, **current}
 
-        merged["citations"] = max(as_int(current.get("citations")), as_int(pub.get("citations")))
+        count = as_int(pub.get("citations"))
+        # Scholar also corrects numbers downwards. A paper with several entries keeps the highest of this refresh.
+        if key in counted or not (complete and count):
+            count = max(count, as_int(current.get("citations")))
+        if as_int(pub.get("citations")):
+            counted.add(key)
+        merged["citations"] = count
         for field in ["scholar_link"] if current.get("curated") else ["year", "venue", "url", "scholar_link", "pdf_link"]:
             if not trim(current.get(field)) and trim(pub.get(field)):
                 merged[field] = pub[field]
@@ -869,7 +899,8 @@ def normalize_publication_records(
         item["source_members"] = canonical_source_members(item, members)
         alone = item["source_members"][0] if len(item["source_members"]) == 1 else ""
         if alone in only_with:
-            print(f"left out: {title} ({alone} without {only_with[alone]})")
+            cut_off = re.search(r"(?:\.\.\.|\u2026)\s*$", trim(item.get("authors")))
+            print(f"left out: {title} ({alone} without {only_with[alone]})" + (" - CHECK: Google Scholar cut off its author list" if cut_off else ""))
             continue
         if not item["source_members"]:
             # Keep the record, but audit will flag it. Some older papers lack
@@ -1091,7 +1122,7 @@ def audit_publications(
         "broken_thumbnails": 0,
         "default_thumbnails": 0,
         "contour_cards": 0,
-        "chenjun_policy_violations": 0,
+        "papers_to_recheck": 0,
     }
 
     for pub in publications:
@@ -1141,8 +1172,8 @@ def audit_publications(
 
         title_lower = title.lower()
         if "Chenjun Li" in source_members and ((year and year < 2024) or "visiopath" in title_lower or len(source_members) == 1):
-            summary["chenjun_policy_violations"] += 1
-            pub_issues.append("chenjun_policy_violation")
+            summary["papers_to_recheck"] += 1
+            pub_issues.append("recheck")
 
         if pub_issues:
             issues.append({
@@ -1665,7 +1696,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing fields when enrichment finds better values.")
     parser.add_argument("--limit", type=int, default=0, help="Only enrich the first N publications; 0 means all.")
     parser.add_argument("--member", default="", help="Restrict Scholar collection to one member name or Scholar ID.")
-    parser.add_argument("--max-pages", type=int, default=2)
+    parser.add_argument("--max-pages", type=int, default=10, help="Read at most this many pages of each Scholar profile. It ends earlier with the profile.")
     parser.add_argument("--page-size", type=int, default=100)
     parser.add_argument("--request-delay", type=float, default=REQUEST_DELAY_SECONDS)
     parser.add_argument("--openai-model", default=os.getenv("OPENAI_MODEL", "gpt-4o-mini"))
@@ -1689,12 +1720,21 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if args.write and args.output.exists() and args.input.stat().st_mtime < args.output.stat().st_mtime:
+        raise SystemExit(f"{args.input.name} is older than {args.output.name}, so newer changes would be lost. Collect the papers again first.")
     config = load_json(args.config)
     source = load_json(args.input)
     categories = config.get("categories") or source.get("categories") or {}
     members = load_members(config)
     aliases, left_out = load_registry(REGISTRY_PATH)
     publications = list(source.get("publications", []))
+    # A title in same_paper is no paper of its own, also in a preview from before it was added there.
+    ids = {publication_id(pub) for pub in publications}
+    for pub in publications[:]:
+        twin = aliases.get(normalize_title(trim(pub.get("title"))))
+        if twin in ids and twin != publication_id(pub):
+            print(f"left out: {trim(pub.get('title'))} (another title of {twin})")
+            publications = [other for other in publications if other is not pub]
 
     if not any([
         args.collect_scholar,
@@ -1709,17 +1749,22 @@ def main() -> int:
 
     scholar_refreshed = False
     if args.collect_scholar:
+        unread: List[str] = []
         incoming = collect_from_scholar(
             members,
             max_pages=args.max_pages,
             page_size=args.page_size,
             request_delay=args.request_delay,
             member_filter=args.member or None,
+            unread=unread,
         )
         before = len(publications)
-        scholar_refreshed = bool(incoming)
+        # The date on the page stands for all citation counts, so it only moves when every profile was read.
+        if unread:
+            print(f"warn: not read or only in part: {', '.join(unread)}. The date on the page stays as it is.", file=sys.stderr)
+        scholar_refreshed = bool(incoming) and not unread
         publications = merge_publications(
-            publications, incoming, overwrite=args.overwrite, aliases=aliases, left_out=left_out
+            publications, incoming, overwrite=args.overwrite, aliases=aliases, left_out=left_out, complete=scholar_refreshed
         )
         print(f"merge: {before} existing + {len(incoming)} collected -> {len(publications)} total")
 
@@ -1759,6 +1804,10 @@ def main() -> int:
                 allowed_categories=categories,
                 left_out=left_out,
             )
+
+    for pub in publications:
+        if not pub.get("source_members"):
+            print(f"no lab member among the authors: {publication_id(pub)} {trim(pub.get('title'))}")
 
     output = build_output(source, publications, config=config, scholar_refreshed=scholar_refreshed)
     target = args.output if args.write else args.preview_output

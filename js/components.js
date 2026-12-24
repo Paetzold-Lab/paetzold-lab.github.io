@@ -49,8 +49,11 @@ function loadComponent(name, target) {
       return response.text();
     })
     .then(html => {
-      target.innerHTML = html;
-      // innerHTML does not execute scripts; re-create them so fragments can self-init.
+      // Every page already contains the header. A second copy would take away the
+      // keyboard focus or a click that is under way, so only its script is added.
+      if (target.querySelector(".header")) target.insertAdjacentHTML("beforeend", html.slice(html.indexOf("<script")));
+      else target.innerHTML = html;
+      // Scripts added this way do not run; re-create them so fragments can self-init.
       target.querySelectorAll("script").forEach(script => {
         const replacement = document.createElement("script");
         [...script.attributes].forEach(attr => replacement.setAttribute(attr.name, attr.value));

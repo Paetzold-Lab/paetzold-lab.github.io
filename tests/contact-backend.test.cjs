@@ -34,7 +34,8 @@ function backend({ mailFailure = false, storageFailure = false, quota = 100 } = 
     }) },
     PropertiesService: { getScriptProperties: () => ({
       getProperty: key => properties.get(key) ?? null,
-      setProperties(values) { assert.ok(locked); Object.entries(values).forEach(([key, value]) => properties.set(key, value)); }
+      setProperties(values) { assert.ok(locked); Object.entries(values).forEach(([key, value]) => properties.set(key, value)); },
+      setProperty: (key, value) => properties.set(key, value), deleteProperty: key => properties.delete(key)
     }) },
     MailApp: { getRemainingDailyQuota: () => quota, sendEmail(email) { if (mailFailure) throw Error('mail unavailable'); emails.push(email); } },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@example.org' }), getScriptTimeZone: () => 'UTC' },
@@ -61,10 +62,11 @@ test('accepts a valid submission and sends a reply-to notification pointing to i
 test('rejects malformed bodies, objects, short messages, excess links and invalid fill times before storage', () => {
   const bodies = [null, [], 'invalid', { ...valid, name: {} }, { ...valid, message: 'short' },
     { ...valid, message: 'HTTPS://x.org '.repeat(5) }, { ...valid, name: 'x'.repeat(121) },
-    ...[undefined, null, -1, 0, 'NaN', 'Infinity'].map(elapsed => ({ ...valid, elapsed }))];
+    { ...valid, name: ' ' }, { ...valid, website: 'https://x.org' }, ...[undefined, null, -1, 0, 'NaN', 'Infinity'].map(elapsed => ({ ...valid, elapsed }))];
   for (const body of bodies) {
     const b = backend();
-    assert.equal(b.post(body).ok, true); // Deliberately silent bot rejection.
+    // Only what a bot does is answered like a success.
+    assert.equal(b.post(body).ok, body !== null && (body.elapsed !== 5000 || !!body.website) && !Array.isArray(body) && typeof body === 'object', JSON.stringify(body));
     assert.equal(b.rows.length, 0, JSON.stringify(body));
     assert.equal(b.emails.length, 0);
   }
@@ -73,7 +75,7 @@ test('rejects malformed bodies, objects, short messages, excess links and invali
 test('does not allow header injection or recipient lists as a sender address', () => {
   const b = backend();
   for (const email of ['one@example.org,two@example.org', 'a@example.org\r\nBcc: b@example.org', 'a@bad..org', '<a@example.org>', 'a@b.org?subject=spam']) {
-    assert.equal(b.post({ ...valid, email }).ok, true);
+    assert.equal(b.post({ ...valid, email }).ok, false);
     assert.equal(b.rows.length, 0, email);
   }
 });
@@ -106,6 +108,12 @@ test('hourly budget counts recipients and persists instead of relying on evictab
   assert.equal(b.rows.length, 16);
   assert.equal(b.emails.length, 12);
   assert.equal(b.properties.get('CONTACT_EMAIL_COUNT'), '24');
+  // The first email after the pause mentions the three silent messages, the next one does not.
+  b.properties.set('CONTACT_EMAIL_HOUR', 'an hour ago');
+  b.post(valid);
+  assert.match(b.emails[12].body, /Earlier messages were saved without an email/);
+  b.post(valid);
+  assert.doesNotMatch(b.emails[13].body, /Earlier messages/);
 });
 
 test('daily quota exhaustion still saves the message', () => {
@@ -131,4 +139,13 @@ test('mailto links encode reserved characters in valid email local parts', () =>
   b.post({ ...valid, email });
   assert.equal(b.emails[0].replyTo, email);
   assert.ok(b.emails[0].htmlBody.includes('mailto:' + encodeURIComponent(email)));
+});
+
+test('nobody can add lines or links of their own to the head of the notification', () => {
+  const b = backend();
+  b.post({ ...valid, name: 'Visitor\nEmail: someone.else@example.org', page: 'https://elsewhere.example/reset' });
+  assert.equal((b.emails[0].body.match(/^Email:/gm) || []).length, 1);
+  assert.ok(!(b.emails[0].body + b.emails[0].htmlBody).includes('elsewhere.example'));
+  b.post({ ...valid, page: 'https://paetzold-lab.github.io/contact.html' });
+  assert.match(b.emails[1].htmlBody, /<a href="https:\/\/paetzold-lab\.github\.io\/contact\.html"/);
 });

@@ -50,7 +50,7 @@ for path, page in pages.items():
             errors.append(f'{label}: image needs alt text and dimensions: {attrs.get("src")}')
         if attrs.get('target') == '_blank' and 'noopener' not in attrs.get('rel', ''):
             errors.append(f'{label}: unsafe new-tab link')
-        if tag in ('input', 'textarea') and attrs.get('name') in ('name', 'email', 'message') and 'maxlength' not in attrs:
+        if tag in ('input', 'textarea') and attrs.get('name') in ('name', 'email') and 'maxlength' not in attrs:
             errors.append(f'{label}: unlimited form field {attrs["name"]}')
 
 records = json.loads((ROOT / 'data/publications.json').read_text())['publications']

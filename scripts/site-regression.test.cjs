@@ -83,6 +83,16 @@ for (const [label, patch, field] of [
   ['link spam', { message: 'https://x '.repeat(5) }, 'message'],
   ['mixed-case link spam', { message: 'HtTpS://x '.repeat(5) }, 'message']
 ]) test(`contact validation rejects ${label}`, () => assert.equal(context().validateContactData({ ...validContact, ...patch }).field, field));
+test('the page and the backend agree on addresses', () => {
+  const ctx = context(), backend = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root, 'scripts/contact-form.gs'), 'utf8'), backend);
+  // An international domain, and an address that was pasted with an invisible character, arrive in plain letters.
+  for (const [typed, sent] of [['a.b+c@example.org'], ['info@müller.de', 'info@xn--mller-kva.de'], ['test@example.org\u200b', 'test@example.org'], ['a@bad..org'], ['a@b'], ['a@-b.org'], ['jörg@example.org']]) {
+    const email = ctx.plainAddress(typed);
+    assert.equal(email, sent || typed);
+    assert.equal(ctx.validateContactData({ ...validContact, email }) === null, backend.isAddress_(email), typed);
+  }
+});
 test('contact success requires a readable positive server acknowledgement', async () => {
   let request;
   const ctx = context({ fetch: async (url, options) => { request = options; return json({ ok: true }); } });
@@ -137,7 +147,7 @@ test('clearing filters removes legacy search parameters from reloadable URLs', (
 test('search finds papers by DOI and shows a readable excerpt without repeating the title', () => {
   const ctx = context();
   const paper = ctx.publicationSearchEntry({ title: 'Example', doi: '10.1234/abc', year: 2026 });
-  assert.ok(ctx.matchesTerms(paper.searchText, ctx.searchTerms('10.1234/abc')));
+  assert.ok(ctx.termMatcher(ctx.searchTerms('10.1234/abc'))(paper.searchText));
   assert.ok(!paper.content.includes(paper.title));
   const content = 'sample '.repeat(15) + 'matched text ' + 'paper '.repeat(20);
   const excerpt = ctx.searchExcerpt(content, content.indexOf('matched'), 7);
@@ -169,17 +179,68 @@ test('searches ignore accents, hyphens, word order and the address of a DOI', ()
   const ctx = context();
   const text = ctx.searchableText('Reliable X-ray segmentation', 'Hendrik Möller, Søren Łukasz', '10.1038/s41592-020-0792-1');
   for (const query of ['moller', 'segmentation reliable', 'xray', 'x-ray', '“reliable”', 'soren lukasz', 'https://doi.org/10.1038/s41592-020-0792-1']) {
-    assert.ok(ctx.matchesTerms(text, ctx.searchTerms(query)), query);
+    assert.ok(ctx.termMatcher(ctx.searchTerms(query))(text), query);
   }
-  assert.ok(!ctx.matchesTerms(text, ctx.searchTerms('segmentation topology')), 'every term must occur');
-  assert.ok(!ctx.matchesTerms(ctx.searchableText('A structure'), ctx.searchTerms('CT')), 'short terms start a word');
-  assert.ok(ctx.matchesTerms(ctx.searchableText('Total Column CO₂ measurements'), ctx.searchTerms('CO2')), 'small digits are digits');
+  assert.ok(!ctx.termMatcher(ctx.searchTerms('segmentation topology'))(text), 'every term must occur');
+  const finds = (query, value) => ctx.termMatcher(ctx.searchTerms(query))(ctx.searchableText(value));
+  assert.ok(!finds('CT', 'A structure'), 'short terms start a word');
+  assert.ok(!finds('heart', 'A state-of-the-art method') && !finds('fusion', 'Diffusion models'), 'also with up to seven letters');
+  assert.ok(finds('vascular', 'Cardiovascular disease'), 'a long term can end a word');
+  assert.ok(finds('disco', 'wildDISCO staining') && finds('dice', 'The clDice loss'), 'part of a name');
+  for (const [british, american] of [['tumour', 'tumor'], ['modelling', 'modeling'], ['optimisation', 'optimization'], ['ischaemic', 'ischemic'], ['analyse', 'analyze'], ['fibres', 'fibers']]) {
+    assert.ok(finds(british, american) && finds(american, british) && finds(british, british), british);
+  }
+  assert.ok(ctx.termMatcher(ctx.searchTerms('CO2'))(ctx.searchableText('Total Column CO₂ measurements')), 'small digits are digits');
+});
+
+test('searches find plurals, possessives and every printed form of a name', () => {
+  const ctx = context();
+  const finds = (query, value) => ctx.termMatcher(ctx.searchTerms(query))(ctx.searchableText(value));
+  for (const [query, value] of [['gliomas', 'Adult glioma grading'], ['X-rays', 'A chest X-ray'], ['losses', 'A loss for tubes'],
+    ['arteries', 'Coronary artery labeling'], ['artery', 'Cerebral arteries'], ['vertebrae', 'Every vertebra counts'],
+    ['centreline', 'Centerlines of vessels'], ['alzheimers', 'Alzheimer’s disease'],
+    ['MRIs', 'Brain MRI'], ['CTs', 'Chest CT'], ['ONeill', 'Grace O’Neill'],
+    ['Rückert', 'Daniel Rueckert'], ['Rueckert', 'Daniel Rückert'], ['Ruckert', 'Daniel Rueckert'], ['Weiss', 'Anna Weiß'],
+    ['JC Paetzold', 'Johannes C. Paetzold'], ['Paetzold JC', 'Johannes C. Paetzold'], ['Shit et al., 2021', 'Suprosanna Shit, 2021']]) {
+    assert.ok(finds(query, value), `${query} -> ${value}`);
+  }
+  for (const [query, value] of [['GANs', 'Ganglion cells'], ['status', 'A statue'], ['analysis', 'Analyst'], ['news', 'New York'], ['Shit et al., 2021', 'Suprosanna Shit, 2024']]) {
+    assert.ok(!finds(query, value), `${query} must not find ${value}`);
+  }
+  // A word that only contains the term does not stop the next one from being marked.
+  assert.equal(ctx.highlightTerms('An alive cell', ['live', 'cell']), 'An alive <mark class="highlight">cell</mark>');
+  // Every result shows why it is listed, whichever form of the word is printed.
+  for (const [query, printed, marked] of [['gliomas', 'An adult glioma', 'glioma'], ['tumours', 'One tumor', 'tumor'],
+    ['Rückert', 'Daniel Rueckert', 'Rueckert'], ['Rueckert', 'Daniel Rückert', 'Rückert'], ['BH Menze', 'Bjoern H. Menze', 'Menze']]) {
+    const terms = ctx.searchTerms(query);
+    assert.match(ctx.highlightTerms(printed, ctx.printedForms(terms)), new RegExp(`<mark class="highlight">${marked}</mark>`), query);
+    const content = `${'Some other words. '.repeat(30)}${printed}`;
+    assert.ok(ctx.searchSnippet({ content, plainContent: ctx.plainText(content) }, terms).includes(marked), `${query}: excerpt`);
+  }
+  // The words as typed come first: Kelly Roberts before the papers of Robert Graf.
+  run(ctx, `searchQuery = "Roberts"; publications = [{title:"One",authors:"Robert Graf",promotion_rank:1},{title:"Two",authors:"Kelly Roberts",promotion_rank:2}];`);
+  assert.deepEqual(ctx.sortPublications(run(ctx, 'publications')).map(p => p.title).join(), 'Two,One');
+});
+
+test('old and mistyped addresses lead to the page they mean', () => {
+  const [, script] = fs.readFileSync(path.join(root, '404.html'), 'utf8').match(/<script>([^]*?)<\/script>/);
+  const target = pathname => {
+    let result = null;
+    vm.runInNewContext(script, { location: { pathname, search: '?q=mri', hash: '#list', replace(url) { result = url; } } });
+    return result;
+  };
+  for (const [from, to] of [['/web/team.html', '/team.html'], ['/web/team_members_subpage/Laurin.html', '/team_members_subpage/Laurin.html'],
+    ['/Team', '/team.html'], ['/team/', '/team.html'], ['/join-us', '/join_us.html'], ['/publications/', '/research.html']]) {
+    assert.equal(target(from), `${to}?q=mri#list`, from);
+  }
+  // Never to another site, and never round in circles when the page itself is missing.
+  for (const from of ['/web//example.org/', '/nothing', '/constructor', '/team.html', '/']) assert.equal(target(from), null, from);
 });
 
 test('the parts of a DOI or arXiv number do not find other papers', () => {
   const ctx = context();
   const other = ctx.publicationText({ title: 'The abc of 1234 vessels, 2605 and 06903', doi: '10.1234/xyz' });
-  for (const query of ['https://doi.org/10.1234/abc', 'arXiv:2605.06903']) assert.ok(!ctx.matchesTerms(other, ctx.searchTerms(query)), query);
+  for (const query of ['https://doi.org/10.1234/abc', 'arXiv:2605.06903']) assert.ok(!ctx.termMatcher(ctx.searchTerms(query))(other), query);
 });
 
 test('a paper is found by its arXiv address or number, also if its DOI is another one', () => {
@@ -189,10 +250,11 @@ test('a paper is found by its arXiv address or number, also if its DOI is anothe
     'https://doi.org/10.48550/arXiv.2605.06903', 'doi:10.48550/arXiv.2605.06903', 'arXiv 2605.06903', 'arXiv preprint arXiv:2605.06903',
     'arXiv:2605.06903v2 [cs.CL] 26 Sep 2026', 'https://export.arxiv.org/abs/2605.06903?context=cs', 'https://arxiv.org/html/2605.06903v2#S1',
     'https://www.publisher.example/article/10.1234/abc', 'doi: 10.1234/abc.']) {
-    assert.ok(ctx.matchesTerms(ctx.publicationText(paper), ctx.searchTerms(query)), query);
-    assert.ok(ctx.matchesTerms(ctx.publicationSearchEntry(paper).searchText, ctx.searchTerms(query)), query);
+    assert.ok(ctx.termMatcher(ctx.searchTerms(query))(ctx.publicationText(paper)), query);
+    assert.ok(ctx.termMatcher(ctx.searchTerms(query))(ctx.publicationSearchEntry(paper).searchText), query);
   }
   assert.equal(ctx.arxivNumber({ url: 'https://doi.org/10.1234/abc' }), undefined);
+  assert.equal(ctx.arxivNumber({ url: 'https://doi.org/10.1234/abc', arxiv: '2605.06903' }), '2605.06903');
 });
 
 test('the excerpt and the order of results follow whole words for short searches', () => {
@@ -201,6 +263,10 @@ test('the excerpt and the order of results follow whole words for short searches
   assert.match(ctx.searchSnippet(entry, ctx.searchTerms('AI')), /then AI more/);
   assert.match(ctx.searchSnippet(entry, ctx.searchTerms('then AI')), /then AI more/);
   assert.match(ctx.searchSnippet(entry, ctx.searchTerms('absent')), /^Explainable/);
+  const tumor = ctx.publicationSearchEntry({ title: 'Example', abstract: `${'filler '.repeat(40)}a brain tumor ${'more '.repeat(40)}` });
+  assert.match(ctx.searchSnippet(tumor, ctx.searchTerms('brain tumour')), /a brain tumor more/);
+  assert.equal(ctx.highlightTerms('A tumor in wildDISCO, not in a liver', ['tumour', 'tumor', 'disco', 'live', 'iver']),
+    'A <mark class="highlight">tumor</mark> in wild<mark class="highlight">DISCO</mark>, not in a <mark class="highlight">live</mark>r');
   run(ctx, `searchQuery = "AI"; publications = [{title:"Explainable imaging",promotion_rank:1},{title:"Medical AI",promotion_rank:2}];`);
   assert.equal(ctx.sortPublications(run(ctx, 'publications'))[0].title, 'Medical AI');
 });
@@ -229,10 +295,43 @@ test('publication link labels follow the destination and duplicate DOIs appear o
   assert.match(paper, /href="https:\/\/arxiv\.org\/abs\/1234"[^>]*>Paper</);
   assert.doesNotMatch(paper, /Scholar/);
   assert.match(scholar, /href="https:\/\/scholar\.google\.com\/citations\?id=2"[^>]*>Scholar</);
-  assert.equal(doi.match(/class="btn-link /g).length, 1);
+  assert.equal(doi.match(/<a [^>]*class="btn-link /g).length, 1);
   assert.match(doi, />DOI</);
   // The title opens the same page as the main button, without an extra Tab stop.
   assert.match(paper, /<h3[^>]*><a href="https:\/\/arxiv\.org\/abs\/1234"[^>]*tabindex="-1">/);
+});
+
+test('code and data links are shown, filtered together and blocked when unsafe', async () => {
+  const publications = [
+    { title: 'With code', code_url: 'https://github.com/a/b' }, { title: 'With data', data_url: 'https://zenodo.org/records/1' },
+    { title: 'Unsafe', code_url: 'javascript:alert(1)' }, { title: 'Neither' }
+  ];
+  const ctx = context({ fetch: async () => json({ publications }) });
+  ctx.list = await ctx.fetchPublications();
+  const [code, data, unsafe] = ctx.list.map(p => ctx.renderPublication(p));
+  assert.match(code, /href="https:\/\/github\.com\/a\/b"[^>]*>Code</);
+  assert.match(data, /href="https:\/\/zenodo\.org\/records\/1"[^>]*>Data</);
+  assert.doesNotMatch(unsafe, /javascript:|>Code</);
+  run(ctx, 'publications = list; activeFilter = "code"');
+  assert.deepEqual([...ctx.getFilteredPublications()].map(p => p.title), ['With code', 'With data']);
+});
+
+test('a citation has the right type, spells out the conference and escapes special characters', () => {
+  const ctx = context();
+  const cite = record => ctx.bibtex({ title: 'On the CO₂ & Vessel_Study', authors: 'Ada B. van Loan, Müller Consortium', year: 2024, ...record });
+  assert.equal(cite({ venue: 'MICCAI 2024', doi: 'https://doi.org/10.1/x_1' }), [
+    '@inproceedings{loan2024co2,', '  title = {{On the CO$_2$ \\& Vessel\\_Study}},', '  author = {Ada B. van Loan and {Müller Consortium}},',
+    '  booktitle = {Medical Image Computing and Computer Assisted Intervention (MICCAI)},', '  year = {2024},', '  doi = {10.1/x_1}', '}', ''].join('\n'));
+  assert.match(cite({ venue: 'Nature Methods' }), /^@article[^]*journal = \{Nature Methods\}/);
+  assert.match(cite({ venue: 'PhD thesis, ETH Zurich' }), /^@phdthesis[^]*school = \{ETH Zurich\}/);
+  assert.match(cite({ venue: 'MIDL 2024 (short paper)' }), /note = \{Short paper\}/);
+  assert.match(cite({ venue: 'arXiv', url: 'https://arxiv.org/abs/2401.01234' }), /^@misc[^]*eprint = \{2401\.01234\}[^]*url = /);
+});
+
+test('two papers with the same citation key stay apart in one file', () => {
+  const ctx = context();
+  run(ctx, 'publications = [1, 2].map(n => ({ id: n, title: "Vessel graphs", authors: "A Person", year: 2024 }))');
+  assert.deepEqual([...run(ctx, 'publications.map(citationKey)')], ['person2024vessel', 'person2024vesselb']);
 });
 
 test('pointer velocity is consistent across sampling rates and forgets a stopped or reversed drag', () => {
@@ -294,7 +393,7 @@ function carouselContext() {
   wrap.closest = () => carousel; wrap.querySelectorAll = () => slides;
   const motion = new Element(); motion.matches = false;
   const timers = new Set();
-  const ctx = context({ document, window: { location: new URL(document.baseURI), matchMedia: () => motion },
+  const ctx = context({ document, CustomEvent, window: { location: new URL(document.baseURI), matchMedia: () => motion },
     setInterval: callback => { timers.add(callback); return callback; }, clearInterval: callback => timers.delete(callback) });
   return { ctx, carousel, wrap, pause, prev, next, document, timers };
 }
@@ -303,6 +402,9 @@ test('carousel pauses on focus and manual navigation does not restart it while f
   state.document.activeElement = state.next;
   state.carousel.dispatchEvent(new Event('focusin')); assert.equal(state.timers.size, 0);
   state.next.dispatchEvent(new Event('click')); assert.equal(state.timers.size, 0);
+  // A visitor who picked a slide stays on it, also after leaving the banner.
+  state.document.activeElement = null;
+  state.carousel.dispatchEvent(new Event('focusout')); assert.equal(state.timers.size, 0);
 });
 test('carousel reinitialization leaves one timer and honors the explicit pause choice', () => {
   const state = carouselContext(); state.ctx.initializeCarousel(); state.ctx.initializeCarousel();

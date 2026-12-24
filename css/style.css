@@ -49,12 +49,25 @@ html {
   scroll-padding-top: calc(var(--header-height) + 1rem);
 }
 
+/* An iPhone on its side enlarges running text by half. Only Safari on iPhones and iPads knows
+   touch-callout. In Chrome, this line would switch off the larger text that people set on Android. */
+@supports (-webkit-touch-callout: none) {
+  html { -webkit-text-size-adjust: 100%; }
+}
+
 body {
   font-family: var(--font-base);
   font-size: var(--font-size-base);
   background-color: var(--color-bg);
   color: var(--color-text);
   line-height: 1.6;
+}
+
+/* On a page shorter than the window, the footer still stands at its lower edge. */
+@media screen {
+  body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  main { width: 100%; }
+  #footer-placeholder { margin-top: auto; }
 }
 
 a {
@@ -65,6 +78,18 @@ a {
 
 a:hover {
   color: var(--color-accent);
+}
+
+.link-emphasis {
+  text-decoration: underline;
+  font-weight: 600;
+  color: #000;
+  transition: opacity 0.3s;
+}
+
+/* A finger leaves the look of the mouse behind, so only a real one gets it. */
+@media (hover: hover) {
+  .link-emphasis:hover { opacity: 0.7; }
 }
 
 /* Keep pill button links white on hover (override global a:hover) */
@@ -96,7 +121,9 @@ select:focus-visible {
 
 /* These only receive focus so that the next Tab continues from here. */
 #main-content:focus,
-#publications-container:focus { outline: none; }
+#publications-container:focus,
+.pub-featured:focus,
+.collab-container:focus { outline: none; }
 
 ul {
   list-style: none;
@@ -288,6 +315,7 @@ img {
 .close-icon { stroke-width: 2.5; }
 .search-icon { width: 22px; height: 22px; }
 .search-btn { color: var(--color-primary); }
+@media (scripting: none) { .nav-right .search-btn { display: none; } }
 
 /* Overlays */
 .overlay {
@@ -297,17 +325,15 @@ img {
   width: 100%;
   height: 100%;
   z-index: 2000;
-  opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 180ms, visibility 0s 180ms;
+  transition: visibility 0s 180ms;
   overscroll-behavior: contain;
   overflow-y: auto;
   scroll-padding-block: 5.5rem max(1rem, env(safe-area-inset-bottom));
 }
 
 .overlay.active {
-  opacity: 1;
   visibility: visible;
   pointer-events: auto;
   transition-delay: 0s;
@@ -337,16 +363,23 @@ body:is(.overlay-open, .paper-zoom-open, .legal-open) { overflow: hidden; }
 .search-content {
   position: relative;
   width: min(92%, 760px);
+  margin: max(7vh, 2rem) auto 2rem;
   margin: max(7svh, 2rem) auto 2rem;
   transform: translateY(-6px) scale(.985);
   transform-origin: top;
-  transition: transform 180ms var(--ease-out);
+  transition: opacity 180ms, transform 180ms var(--ease-out);
 }
 
 .overlay.active .search-content {
   transform: none;
-  transition: transform 380ms var(--ease-spring);
+  transition: opacity 180ms, transform 380ms var(--ease-spring);
 }
+
+/* The dark backdrop and the dialog fade one by one. If their parent faded,
+   Chrome would blur the page behind only in the very last frame. */
+:is(.overlay, .paper-zoom-modal, .legal-popup) > * { opacity: 0; }
+:is(.overlay.active, .paper-zoom-modal.is-open, .legal-popup.active) > * { opacity: 1; }
+:is(.blur-bg, .paper-zoom-backdrop, .legal-popup-backdrop) { transition: opacity 180ms; }
 
 .search-toolbar {
   --search-inset: max(0.75rem, env(safe-area-inset-top));
@@ -545,6 +578,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 .paper-hero {
   --figure-top: 40px;
   --figure-bottom: 86px;
+  --figure-inset: max(0px, calc((100vw - 1920px) / 2)); /* Beyond 1920 px, text and figure stay together. */
   --figure-center: calc(50% + (var(--figure-top) - var(--figure-bottom)) / 2);
   background: #0f0f0f;
 }
@@ -562,7 +596,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: var(--figure-top) 4.5rem var(--figure-bottom) 50%;
+  padding: var(--figure-top) calc(4.5rem + var(--figure-inset, 0px)) var(--figure-bottom) 50%;
   background:
     linear-gradient(90deg, #0f0f0f 0%, #151515 44%, #f6f6f6 54%, #f6f6f6 100%);
 }
@@ -600,6 +634,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   pointer-events: auto;
   touch-action: manipulation;
   transform: translateZ(0);
+  transform-origin: bottom; /* The lower edge stays under the mouse, or the figure would flicker. */
   transition: transform 320ms var(--ease-spring), box-shadow 220ms, border-color 220ms;
 }
 
@@ -623,7 +658,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 @media (hover: hover) and (pointer: fine) {
   .paper-collage-frame:hover {
     z-index: 10;
-    transform: translateY(-2px) scale(1.015);
+    transform: scale(1.015);
     border-color: rgba(17, 17, 17, 0.22);
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
   }
@@ -689,13 +724,10 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   position: fixed;
   inset: 0;
   z-index: 2100;
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms ease;
 }
 
 .paper-zoom-modal.is-open {
-  opacity: 1;
   pointer-events: auto;
 }
 
@@ -729,7 +761,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   background: #f8f8f8;
   box-shadow: 0 42px 100px rgba(0, 0, 0, 0.42);
   transform: translate(-50%, -50%) scale(.94);
-  transition: transform 180ms var(--ease-out);
+  transition: opacity 180ms, transform 180ms var(--ease-out);
 }
 
 @supports (height: 100svh) {
@@ -741,7 +773,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 
 .paper-zoom-modal.is-open .paper-zoom-dialog {
   transform: translate(-50%, -50%) scale(1);
-  transition: transform 400ms var(--ease-spring);
+  transition: opacity 180ms, transform 400ms var(--ease-spring);
 }
 
 .paper-zoom-dialog.is-wide {
@@ -908,11 +940,10 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 }
 
 .lab-intro-content .hero-paper-summary {
-  /* Wraps to 3 lines well under this; the slack keeps the line-clamp from
-     biting if the font falls back to a slightly wider face. */
   max-width: 470px;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  /* The whole sentence, also with a larger text size in the browser. */
+  -webkit-line-clamp: none;
+  line-clamp: none;
 }
 
 .lab-intro-content,
@@ -1123,14 +1154,14 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   border-radius: 50%;
   background: currentColor;
   color: white;
-  opacity: calc(.42 + .58 * var(--weight, 0));
+  opacity: calc(.55 + .45 * var(--weight, 0));
   transform: scale(calc(1 + .25 * var(--weight, 0)));
   transition: opacity 170ms ease, transform 240ms var(--ease-spring);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .carousel-indicators:not(.is-scrubbing) .dot:hover:not(.active)::before {
-    opacity: .75;
+    opacity: .85;
     transform: scale(1.125);
   }
 }
@@ -1185,7 +1216,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 .paper-hero .carousel-arrow.left,
 .paper-hero .carousel-arrow.right {
   left: auto;
-  right: 1.2rem;
+  right: calc(1.2rem + var(--figure-inset));
 }
 
 .paper-hero .carousel-arrow.left {
@@ -1318,6 +1349,8 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 /* The gallery drifts by itself (initializeGallery in js/main.js). Spare room
    at both ends lets a swipe run on in either direction. */
 .cards-scroll-wrapper.is-moving { scroll-behavior: auto; scroll-snap-type: none; }
+/* The Tab key glides to the next photo, as in the row of papers. */
+.cards-scroll-wrapper.is-moving:focus-within { scroll-behavior: smooth; }
 .cards-scroll-wrapper.is-moving::before,
 .cards-scroll-wrapper.is-moving::after { content: ""; flex: none; width: 40000px; }
 .is-moving .gallery-track { will-change: transform; }
@@ -1330,9 +1363,11 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   .is-moving :is(.gallery-track, .small-card) { transform: none !important; translate: none !important; }
 }
 
-/* Every photo keeps its own proportions, so nothing is cropped. */
+/* Every photo keeps its own proportions, so nothing is cropped. The widest ones (16:9) fit into the row. */
+.infinite-scroll { --photo-height: clamp(220px, calc((100vw - 4rem) * .5625), 350px); }
 .infinite-scroll .small-card {
   flex: 0 0 auto;
+  height: calc(var(--photo-height) + 50px);
   width: auto;
   min-width: 100px;
   max-width: none;
@@ -1342,7 +1377,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 }
 
 .infinite-scroll .small-card-image {
-  height: 350px;
+  height: var(--photo-height);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -1410,22 +1445,19 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 .footer-links { white-space: nowrap; }
 .footer-links .legal-link:first-child { margin-left: 0; }
 
-.legal-link:hover {
-  color: #000;
-  text-decoration: underline;
+@media (hover: hover) {
+  .legal-link:hover { color: #000; text-decoration: underline; }
 }
 
 .legal-popup {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  opacity: 0;
   visibility: hidden;
-  transition: opacity 180ms, visibility 0s 180ms;
+  transition: visibility 0s 180ms;
 }
 
 .legal-popup.active {
-  opacity: 1;
   visibility: visible;
   transition-delay: 0s;
 }
@@ -1461,11 +1493,11 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   scroll-padding-top: 80px;
   box-shadow: 0 2px 8px rgb(0 0 0 / .09), 0 28px 72px rgb(0 0 0 / .18);
   transform: translate(-50%, -50%) scale(.965);
-  transition: transform 180ms var(--ease-out);
+  transition: opacity 180ms, transform 180ms var(--ease-out);
 }
 .legal-popup.active .legal-popup-content {
   transform: translate(-50%, -50%);
-  transition: transform 360ms var(--ease-spring);
+  transition: opacity 180ms, transform 360ms var(--ease-spring);
 }
 
 .legal-heading {
@@ -1504,7 +1536,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 
 .legal-popup h2 {
   grid-column: 2;
-  font-size: 24px;
+  font-size: 1.5rem;
   margin: 0;
 }
 
@@ -1515,7 +1547,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 .legal-section:last-child { margin-bottom: 0; }
 
 .legal-section h3 {
-  font-size: 18px;
+  font-size: 1.125rem;
   margin-bottom: 10px;
 }
 
@@ -1647,8 +1679,6 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 .profile-link.linkedin,
 .profile-link.publications { --glow-color:#8a8a8a; }
 
-.profile-link:focus-visible { outline:2px solid var(--glow-color); outline-offset:2px; }
-
 @media (hover: hover) and (pointer: fine) {
   .profile-link:hover { background: #303035; box-shadow: var(--shadow-small); }
 }
@@ -1663,7 +1693,9 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   background-size:contain;
   background-position:center;
 }
-.profile-link.linkedin:hover .linkedin-icon { filter:grayscale(1) drop-shadow(0 0 4px #111); }
+@media (hover: hover) {
+  .profile-link.linkedin:hover .linkedin-icon { filter: grayscale(1) drop-shadow(0 0 4px #111); }
+}
 
 .profile-link-icon.publications-icon {
   position: relative;
@@ -1709,7 +1741,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 }
 
 .team-hero {
-  max-width: var(--max-width-content);
+  max-width: calc(var(--max-width-content) - 2 * var(--spacing-md));
   margin: 0 auto var(--spacing-xl);
 }
 
@@ -1725,7 +1757,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 }
 
 .team-section h2 {
-  font-size: var(--font-size-xxl);
+  font-size: 2.25rem;
   margin-bottom: var(--spacing-lg);
   position: relative;
   display: inline-block;
@@ -1734,7 +1766,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 .team-section h2::after {
   content: "";
   position: absolute;
-  width: 50px;
+  width: 60px;
   height: 3px;
   background-color: var(--color-primary);
   bottom: -10px;
@@ -1775,7 +1807,15 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .team-card:hover { transform: translateY(-2px); }
+  /* The raised card keeps its lower edge under the mouse, or it would flicker. */
+  .team-card:hover::after { content: ""; position: absolute; inset: 100% 0 -4px; }
 }
+
+.team-card:focus-visible { border-radius: var(--border-radius-lg); }
+
+/* Between a phone and a wide window, three people or all five fit in one row, unless very large text needs wider cards. */
+@media (min-width: 20.75em) and (max-width: 728px) { .team-card { width: min(200px, calc((100% - 2 * var(--spacing-md)) / 3)); } }
+@media (min-width: 941px) and (min-width: 34em) { .team-card { width: min(200px, calc((100% - 4 * 1.6rem) / 5)); } }
 
 .team-card h3 {
   margin-top: var(--spacing-xs);
@@ -1843,6 +1883,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
 }
 
 .section-header h2 {
+  font-size: min(1.5em, 11vw); /* so that no word is wider than a phone with large letters */
   display: inline-block;
   position: relative;
   margin: 0 auto;
@@ -1872,6 +1913,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   overflow-x: auto;
   scroll-behavior: smooth;
   scrollbar-width: none;
+  margin-inline: -0.2rem;
   padding: 0.4rem 0.2rem 1.2rem;
   scroll-snap-type: x proximity;
 }
@@ -1955,15 +1997,18 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   transition: opacity 200ms, background-color 200ms, box-shadow 200ms;
 }
 
-.pub-scroll-btn:hover {
-  background: #fff;
-  box-shadow: var(--shadow-small);
-  color: var(--color-accent);
+@media (hover: hover) {
+  .pub-scroll-btn:hover { background: #fff; box-shadow: var(--shadow-small); color: var(--color-accent); }
 }
 
+/* Someone who is still pressing hits the vanished arrow, not the paper below it. */
 .pub-scroll-btn[aria-disabled="true"]:not(:focus-visible) {
   opacity: 0;
-  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 200ms, visibility 0s 1.5s;
+}
+@media (hover: hover) {
+  .pub-scroll-btn[aria-disabled="true"]:hover { visibility: visible; }
 }
 
 .pub-scroll-btn.left {
@@ -1991,8 +2036,8 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   transition: transform 0.6s;
 }
 
-.pub-card:hover .pub-card-image img {
-  transform: scale(1.02);
+@media (hover: hover) {
+  .pub-card:hover .pub-card-image img { transform: scale(1.02); }
 }
 
 .pub-card-content {
@@ -2042,6 +2087,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   line-height: 1.35;
   color: var(--color-primary);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .pub-card-venue {
@@ -2153,7 +2199,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   body { overflow-x: hidden; }
   .header-inner {
     gap: 0.4rem;
-    padding: 0.4rem var(--spacing-sm);
+    padding: 0.4rem min(var(--spacing-md), 32px);
   }
   .logo { font-size: 0.9rem; }
   .top-nav { min-width: 0; }
@@ -2297,7 +2343,8 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   .carousel-indicators { bottom: 1.15rem; }
   .hero-btn { font-size: 1rem; }
   .profile-container, .team-grid { gap: var(--spacing-md); }
-  .team-section h2 { font-size: 1.9rem; margin-bottom: 2rem; }
+  .team-section h2, .section-header h2 { font-size: min(2rem, 11vw); }
+  .team-section h2 { margin-bottom: 2rem; }
   .pub-featured { --strip-height: 39.2rem; gap: var(--spacing-sm); }
   .pub-card { min-width: 290px; max-width: 290px; height: auto; min-height: 500px; }
   .footer { padding: 2rem 1rem; }
@@ -2305,8 +2352,8 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   .footer-logo { width: min(42vw, 200px); }
   .footer-logo.is-square { width: 80px; }
   .footer-divider { height: 42px; flex: 0 0 1px; }
-  .legal-popup h2 { font-size: 20px; }
-  .legal-section h3 { font-size: 16px; }
+  .legal-popup h2 { font-size: 1.25rem; }
+  .legal-section h3 { font-size: 1rem; }
 }
 
 @media (max-width: 600px) {
@@ -2407,7 +2454,7 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   .pub-scroll-btn { width: 44px; height: 44px; }
   .team-page { padding-left: 1rem; padding-right: 1rem; }
   .team-section { margin-bottom: 2.6rem; }
-  .team-section h2 { font-size: 1.75rem; }
+  .team-section h2, .section-header h2 { font-size: min(1.75rem, 11vw); }
   .pub-featured { --strip-height: 38.37rem; }
   .pub-card { min-width: 270px; max-width: 270px; height: auto; min-height: 490px; }
   .small-cards-row { width: 100%; margin: 1.5rem auto; padding: 0 1rem; }
@@ -2417,12 +2464,12 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   .pub-card-content { padding-inline: 28px 12px; } /* The text starts where the left arrow ends. */
   .section-header { padding-inline: 0; }
   .infinite-scroll .small-card { height: auto; min-width: 0; margin-right: 12px; }
-  .infinite-scroll .small-card-image { height: clamp(170px, 50vw, 220px); }
+  .infinite-scroll .small-card-image { height: clamp(160px, 50vw, 220px); }
   .footer-logo { width: min(42vw, 161px); }
   .footer-logo.is-square { width: 58px; }
   .footer-divider { height: 34px; }
   .footer-text { font-size: 0.85rem; line-height: 1.45; }
-  .legal-popup h2 { font-size: 18px; }
+  .legal-popup h2 { font-size: 1.125rem; }
   .legal-heading { margin-bottom: 1rem; }
   .legal-section { margin-bottom: 15px; }
 }
@@ -2469,7 +2516,9 @@ a.search-result-item:is(:focus-visible, :active) { background: rgb(255 255 255 /
   font-size: 0.9rem;
   font-weight: 600;
 }
-.action-button:hover:not(:disabled, [aria-disabled="true"]) { border-color: #111; background: #f5f5f5; }
+@media (hover: hover) {
+  .action-button:hover:not(:disabled, [aria-disabled="true"]) { border-color: #111; background: #f5f5f5; }
+}
 button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.45; }
 .retry-search { color: inherit; font: inherit; text-decoration: underline; min-height: 44px; }
 .carousel-pause {
@@ -2486,10 +2535,11 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.45; }
   font-weight: 600;
 }
 .carousel-pause:focus-visible,
-.carousel-arrow:focus-visible,
 .hero-btn:focus-visible { outline-color: #fff; }
 .small-cards-row .section-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
   align-items: center;
   justify-content: space-between;
   padding-inline: 0;
@@ -2520,7 +2570,7 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.45; }
   .form-group, .pub-search { scroll-margin-top: calc(var(--header-height) + 20px); }
 }
 .cards-scroll-wrapper:focus-visible { outline: 2px solid #111; outline-offset: -2px; }
-.not-found { max-width: 760px; margin: 0 auto; padding: calc(var(--header-height) + 4rem) 1.5rem 4rem; }
+.not-found { max-width: 760px; margin: 0 auto; padding: calc(var(--header-height) + 4rem) 2rem 4rem; }
 .not-found p { margin-bottom: 1.5rem; }
 .not-found a { text-decoration: underline; }
 
@@ -2543,7 +2593,7 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.45; }
     color: rgba(255,255,255,.78);
   }
   .paper-hero .paper-bg { align-items: center; flex-shrink: 0; position: relative; inset: auto; height: 260px; background: #f6f6f6; }
-  .paper-hero .paper-slide-content { margin-block: auto; position: relative; inset: auto; transform: none; padding: 1.2rem; max-width: none; }
+  .paper-hero .paper-slide-content { margin-block: auto; position: relative; inset: auto; transform: none; padding: 1.2rem 2rem; max-width: none; }
   .paper-hero .paper-slide-content h2 { max-width: none; overflow-wrap: anywhere; }
   /* Hold the final banner height while the paper slides load. */
   .hero-sizer { display: flex; flex-direction: column; flex: 0 0 100%; min-width: 0; padding-bottom: 76px; visibility: hidden; }
@@ -2554,20 +2604,20 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.45; }
 /* Large browser text needs the two rows in wider windows as well. */
 @media (max-width: 600px), (max-width: 37.5em) {
   :root { --header-height: max(96px, 6rem); }
-  .header-inner { grid-template-columns: 1fr 44px; grid-template-rows: minmax(36px, 2.25rem) minmax(44px, 2.75rem); gap: 4px; padding: 4px 0.75rem; }
+  .header-inner { grid-template-columns: 1fr 44px; grid-template-rows: minmax(36px, 2.25rem) minmax(44px, 2.75rem); gap: 4px; padding: 4px min(var(--spacing-md), 32px); }
   .logo { grid-column: 1; grid-row: 1; font-size: 1rem; white-space: nowrap; }
   .nav-right { grid-column: 2; grid-row: 1; }
   .top-nav { grid-column: 1 / -1; grid-row: 2; width: 100%; overflow-x: auto; }
   .top-nav ul { width: 100%; gap: 0; padding: 0 2px; justify-content: space-between; }
   .top-nav ul li a { min-height: 44px; display: inline-flex; align-items: center; font-size: 0.84rem; padding: 0.4rem clamp(.25rem, 4vw - 9px, .4rem); }
 }
+@media (max-width: 480px) { .header-inner, .paper-hero .paper-slide-content, .profile-page, .not-found { padding-inline: 1rem; } }
 @media (max-width: 600px) {
   .paper-hero .paper-bg { height: 228px; }
   .paper-hero .lab-intro-photo { max-width: 356px; }
   .paper-hero .paper-slide-content h2 { font-size: 1.65rem; }
   .lab-intro-actions { gap: .55rem; }
   .lab-intro-actions .hero-btn { padding-inline: clamp(.56rem, 3.2vw, .9rem); }
-  .profile-page { padding-left: 1rem; padding-right: 1rem; }
   .profile-links { gap: .625rem; }
   .profile-link { justify-content: center; }
   .team-grid { gap: 1.5rem 1rem; }
@@ -2745,13 +2795,15 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.45; }
       0 0 0 0.5px rgba(17, 24, 28, 0.14);
   }
 
-  .pub-scroll-btn:hover {
-    background: rgba(255, 255, 255, 0.6);
-    box-shadow:
-      inset 0 1px 1px #fff,
-      inset 0 -8px 14px -10px #fff,
-      0 8px 22px rgba(17, 24, 28, 0.2),
-      0 0 0 0.5px rgba(17, 24, 28, 0.18);
+  @media (hover: hover) {
+    .pub-scroll-btn:hover {
+      background: rgba(255, 255, 255, 0.6);
+      box-shadow:
+        inset 0 1px 1px #fff,
+        inset 0 -8px 14px -10px #fff,
+        0 8px 22px rgba(17, 24, 28, 0.2),
+        0 0 0 0.5px rgba(17, 24, 28, 0.18);
+    }
   }
 
   .paper-zoom-close {
@@ -3002,6 +3054,36 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.45; }
   }
 }
 
+/* At 400% zoom the fixed menu would cover half of the window. Let it scroll away there. */
+@media (max-height: 300px) {
+  .header { position: absolute; }
+  html { scroll-padding-top: .5rem; }
+}
+
+/* Low windows (a phone on its side, a laptop at 200%): give the height to the picture. */
+@media (max-height: 520px) {
+  .paper-zoom-dialog, .paper-zoom-dialog.is-wide {
+    height: calc(100svh - 1.8rem);
+    max-height: none;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .paper-zoom-image-wrap, .paper-zoom-dialog.is-wide .paper-zoom-image-wrap { max-height: none; padding: .5rem 4rem; }
+  .paper-zoom-caption { min-height: 0; padding-block: .5rem; }
+}
+/* The photos of the gallery fit below the menu, so a tap makes them larger, not smaller. */
+@media (max-height: 520px) and (min-width: 481px) {
+  .infinite-scroll .small-card { height: auto; }
+  .infinite-scroll .small-card-image { height: clamp(140px, 52vh, 260px); }
+}
+/* The first slide of the banner starts at the top. In the middle, the window would cut off its photo and buttons. */
+@media (max-height: 520px) and (min-width: 769px) {
+  .paper-hero .lab-intro-slide { align-items: flex-start; padding-top: 1.25rem; }
+  .paper-hero .lab-intro-slide .paper-bg { --figure-top: 1.25rem; align-items: flex-start; }
+}
+@media (max-height: 520px) and (max-width: 480px) {
+  .paper-zoom-image-wrap, .paper-zoom-dialog.is-wide .paper-zoom-image-wrap { padding: 3.4rem .5rem .5rem; }
+}
+
 @media (forced-colors: active) {
   .highlight { background: Mark; color: MarkText; }
   .legal-popup-content { border: 1px solid CanvasText; }
@@ -3063,14 +3145,16 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: 0.45; }
 }
 @media print {
   .skip-link, .top-nav, .nav-right, .hero-btn, .carousel-arrow, .carousel-indicators, .pub-scroll-btn, .scroll-btn, .gallery-controls,
-  .pub-controls, .pagination, .contact-section, .submit-btn, .map-section, .footer-links, .profile-link-icon { display: none !important; }
+  .pub-controls, .pagination, .contact-section, .submit-btn, .cite, .map-section, .footer-links, .profile-link-icon { display: none !important; }
   .header { position: static; box-shadow: none; }
   main { padding-top: 1rem !important; }
   .hero-carousel, .hero-carousel *, .hero-carousel *::before, .hero-carousel *::after { background: none !important; }
-  .hero-carousel *, .profile-link { color: #000 !important; text-shadow: none !important; }
-  .profile-link { background: none !important; border: 1px solid #000; box-shadow: none; }
+  .hero-carousel *, .profile-link, .btn-link { color: #000 !important; text-shadow: none !important; }
+  .profile-link, .btn-link { background: none !important; border: 1px solid #000; box-shadow: none; }
   h1, h2, h3, .section-header { break-after: avoid; }
   .pub-card, .collab-item, .small-card, .team-section, .position-card { break-inside: avoid; }
+  /* Firefox does not know break-after: avoid, so keep each heading in one block with its content. */
+  .research-intro, .publications-showcase, .small-cards-row, .collaborators { break-inside: avoid; }
   /* All collaborators, not only the ones in view. */
   .collab-wrapper, .collab-container, .collab-grid { width: auto !important; padding: 0 !important; overflow: visible !important; }
   .collab-grid { flex-wrap: wrap; justify-content: center; }

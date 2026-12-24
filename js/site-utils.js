@@ -11,7 +11,7 @@ function showsFocus(element) {
   try { return element.matches(":focus-visible"); } catch { return element === document.activeElement; }
 }
 
-const SITE_VERSION = "20261222c";
+const SITE_VERSION = "20261224a";
 
 const SITE_SCRIPT_URL = document.currentScript?.src
   ? new URL(document.currentScript.src, document.baseURI)
@@ -132,18 +132,50 @@ function ellipsis(value, limit) {
 /* The same text in plain lower-case letters, one for one, so a position found
    in it is also a position in the original: "Möller, X-ray, CO₂" -> "moller  x ray  co2". */
 function plainText(value) {
-  const letters = { "ø": "o", "Ø": "o", "ł": "l", "Ł": "l", "ß": "s" };
+  const letters = { "ø": "o", "Ø": "o", "ł": "l", "Ł": "l", "ß": "s", "ν": "v" }; // "Aν-Net" is typed "AV-Net"
   return String(value ?? "").normalize("NFC")
     .replace(/[^\x00-\x7f]/g, c => letters[c] || c.normalize("NFKD")[0])
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, c => " ".repeat(c.length));
 }
 
-/* Hyphenated words are added once more in one piece, so "xray" finds "X-ray". */
+/* British words in American spelling, and "arteries" as "artery". */
+const SPELLINGS = [
+  [/(behavi|col|fav|lab|neighb|tum)our/g, "$1or"],
+  [/([a-z]{2}[iy])s(?=ation|e(?:[ds]|rs?)?\b|ing\b|ab(?:le|ility)\b)/g, "$1z"],
+  [/(label|model|signal)l(?=ed|ing)/g, "$1"],
+  [/(cent|fib|met)re(?=s?\b|lines?\b)/g, "$1er"],
+  [/([hknp])ae(?=[dm])/g, "$1e"],
+  [/\boedema/g, "edema"], [/\bfoet/g, "fet"], [/\bageing\b/g, "aging"], [/\bgrey/g, "gray"], [/artefact/g, "artifact"], [/\bprogramme/g, "program"],
+  [/([a-z]{2})ies\b/g, "$1y"]
+];
+function american(text) {
+  return SPELLINGS.reduce((result, [found, spelling]) => result.replace(found, spelling), text);
+}
+
+/* "gliomas" is also searched as "glioma", but "loss", "status", "analysis" and "news" are no plurals. */
+function singular(word) {
+  return word.replace(/(ch|sh|ss|x)es$/, "$1").replace(/(vertebra)e$/, "$1").replace(/((?!new)..[^siu]|mri|gpu|ct)s$/, "$1");
+}
+
+/* Some words are added once more in another form: those with a hyphen or an apostrophe
+   in one piece, so "xray" finds "X-ray", the second part of a name, so "disco" finds
+   "wildDISCO", and British ones in American spelling, so "tumor" finds "tumour". Many
+   authors are printed as "Rückert" in one paper and "Rueckert" in the next, so names
+   get both forms. Scholar and PubMed write "Johannes C. Paetzold" as "JC Paetzold". */
+const UMLAUTS = { "ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss" };
 function searchableText(...values) {
-  const text = values.flat().filter(Boolean).join(" · ");
-  const words = text.match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)+/gu) || [];
-  return ` ${plainText(text)} ${plainText(words.map(word => word.replace(/-/g, "")).join(" "))}`;
+  const text = values.flat().filter(Boolean).join(" · ").normalize("NFC");
+  const joined = text.split(" ").filter(word => /[\p{L}\p{N}][-'’][\p{L}\p{N}]/u.test(word)).map(word => word.replace(/[-'’]/g, ""));
+  const parts = (text.match(/[a-z][A-Z]\w*/g) || []).map(word => word.slice(1));
+  const names = (text.match(/\p{Lu}[\p{L}-]*/gu) || []).flatMap(word => [
+    word.replace(/([aou])e(?!l\b)/gi, "$1"), // not "Michael"
+    word.replace(/[äöüß]/gi, letter => UMLAUTS[letter.toLowerCase()])
+  ].filter(form => form !== word));
+  const initials = (text.match(/\p{Lu}[\p{L}-]*(?: \p{Lu}\b\.?)+(?= \p{L})/gu) || []).map(name => name.replace(/[^\p{Lu}]/gu, ""));
+  const plain = plainText([text, ...joined, ...parts, ...names, ...initials].join(" "));
+  const words = plain.split(" ");
+  return ` ${plain} ${american(plain).split(" ").filter((word, i) => word !== words[i]).join(" ")}`;
 }
 
 /* A pasted DOI, arXiv address or arXiv number finds the paper it points to. */
@@ -154,18 +186,29 @@ function searchTerms(query) {
     .replace(/^.*?(?=10\.\d{4,}\/)/, "");
   // Such a number only counts as a whole. Its parts occur in many other papers.
   if (/^(?:\d{4}\.\d{4,5}|10\.\d{4,}\/\S+)$/.test(text)) return [plainText(text).trim()];
-  return plainText(text).split(" ").filter(Boolean);
+  // "Shit et al., 2021" means the papers by Shit from that year.
+  return plainText(text).replace(/(\S +)et +al\b/g, "$1").split(" ").filter(Boolean);
 }
 
-/* A paper's DOI is often the one of the journal, so its arXiv number is searched as well. */
+/* A paper's DOI is often the one of the journal, so its arXiv number is searched as
+   well. The field "arxiv" gives it for papers whose links lead elsewhere. */
 function arxivNumber(pub) {
-  return `${pub.url} ${pub.pdf_link}`.match(/arxiv\.org\/(?:abs|pdf)\/(\d{4}\.\d{4,5})/i)?.[1];
+  return pub.arxiv || `${pub.url} ${pub.pdf_link}`.match(/arxiv\.org\/(?:abs|pdf)\/(\d{4}\.\d{4,5})/i)?.[1];
 }
 
-/* Every term must occur. One to three letters must begin a word, so "CT" does
-   not match "structure". */
-function matchesTerms(text, terms) {
-  return terms.every(term => text.includes(term.length > 3 ? term : ` ${term}`));
+/* Tells whether a text has every term, in either spelling. Up to seven letters must
+   begin a word: "liver" does not match "deliver", but "vascular" matches "cardiovascular".
+   The singular of a plural must be a whole word. */
+const SHORT_TERM = 7;
+function termMatcher(terms, plurals = true) {
+  const forms = terms.map(term => [...new Set([term, american(term)])].flatMap(word => [
+    word.length > SHORT_TERM ? word : ` ${word}`,
+    ...(plurals && singular(word) !== word ? [` ${singular(word)} `] : [])
+  ]));
+  return text => {
+    const padded = `${text} `;
+    return forms.every(spellings => spellings.some(word => padded.includes(word)));
+  };
 }
 
 /* --- links --- */
@@ -333,6 +376,25 @@ function lockPage(name) {
   const width = innerWidth - root.clientWidth;
   if (width > 0) root.style.setProperty("--scrollbar", `${width}px`);
   document.body.classList.add(name);
+}
+
+/* The second press of a double-click belongs to the first. It must not close the
+   dialog that has just opened or take the focus from it, or open the one that has just
+   closed. iPhones count every tap as a first press, so there time and place decide. */
+let modalChanged = false, firstPress = null;
+document.addEventListener("site-modal-change", () => { modalChanged = true; });
+for (const type of ["mousedown", "click"]) {
+  document.addEventListener(type, event => {
+    const again = event.detail > 1 || (event.detail === 1 && firstPress && event.timeStamp - firstPress.timeStamp < 400 &&
+      Math.hypot(event.clientX - firstPress.clientX, event.clientY - firstPress.clientY) < 30);
+    if (!again) {
+      modalChanged = false;
+      firstPress = event;
+    } else if (modalChanged) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
 }
 
 /* Go round the controls of an open dialog with the Tab key. Browsers cannot be

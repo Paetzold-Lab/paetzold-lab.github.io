@@ -4,7 +4,8 @@ Figures are found by their captions and rendered again from the PDF, so every
 panel, label and vector drawing is kept. Papers without a usable figure get a
 quiet contour-line card that is different for each paper.
 
-Try it on one PDF:  python3 scripts/paper_figures.py paper.pdf thumbnail.webp
+Use it for one paper, with its PDF or with a picture of a figure:
+    python3 scripts/paper_figures.py paper.pdf images/publications/thumbnails/ID.webp
 """
 from __future__ import annotations
 
@@ -292,6 +293,8 @@ def render(doc: Any, figure: Dict[str, Any], width: int = 1600) -> Any:
 
 def on_canvas(image: Any, size: Tuple[int, int] = THUMBNAIL_SIZE, margin: float = 0.03) -> Any:
     """Place the whole image on a white canvas. Nothing is cropped."""
+    if image.has_transparency_data:  # Otherwise a transparent background turns black.
+        image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image.convert("RGBA"))
     image = image.convert("RGB")
     scale = min(size[0] * (1 - 2 * margin) / image.width, size[1] * (1 - 2 * margin) / image.height)
     image = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))), Image.LANCZOS)
@@ -312,6 +315,18 @@ def figure_thumbnail(pdf: Path) -> Optional[Any]:
 
 def contour_card(seed: str, size: Tuple[int, int] = THUMBNAIL_SIZE) -> Any:
     """Contour lines like those in the homepage banner. The seed fixes the pattern."""
+    import numpy as np
+
+    # With a wide blank area, a card looks as if it had not loaded completely.
+    # A small drawing shows whether the lines reach most columns and rows.
+    for name in [seed, *(f"{seed}-{attempt}" for attempt in range(2, 10))]:
+        lines = np.asarray(draw_contours(name, (240, 160)).convert("L")) < 240
+        if min(lines.any(axis=0).mean(), lines.any(axis=1).mean()) > 0.72:
+            break
+    return draw_contours(name, size)
+
+
+def draw_contours(seed: str, size: Tuple[int, int]) -> Any:
     import numpy as np
 
     detail = 3
@@ -354,5 +369,6 @@ def save(image: Any, path: Path) -> None:
 
 if __name__ == "__main__":
     source, target = Path(sys.argv[1]), Path(sys.argv[2])
-    save(figure_thumbnail(source) or contour_card(source.stem), target)
-    print(f"wrote {target}")
+    figure = figure_thumbnail(source) if source.suffix.lower() == ".pdf" else on_canvas(Image.open(source))
+    save(figure or contour_card(source.stem), target)
+    print(f"wrote {target}" + ("" if figure else ", a drawn pattern, because no figure was found"))

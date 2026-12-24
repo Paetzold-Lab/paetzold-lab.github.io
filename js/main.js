@@ -2,14 +2,30 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("header-loaded", initializeSearch);
   document.addEventListener("search-overlay-loaded", initializeSearch);
 
+  // Without these two files the dialog never arrives.
+  if (!window.loadComponent || !window.versionedAssetURL) document.querySelector(".search-btn")?.setAttribute("hidden", "");
   initializeUI();
   initializeCarousel();
   initializeContactForm();
   initializeGallery();
   initializeBackButton();
+  initializeTurning();
   initializeMap();
   initializeCollaboratorScrolling();
+  setTimeout(explainMissingList);
 });
+
+// Both lists of papers have a script of their own, which has run by now. If it did not arrive, say so.
+function explainMissingList() {
+  const list = document.querySelector("#publications-container, .pub-featured");
+  if (!list || [...list.childNodes].some(node => !["#comment", "NOSCRIPT"].includes(node.nodeName) && node.textContent.trim())) return;
+  list.removeAttribute("aria-busy");
+  document.querySelectorAll(".pub-scroll-btn, .pagination").forEach(control => { control.hidden = true; });
+  list.innerHTML = list.id
+    ? '<div class="no-results" role="alert"><p>Publications could not be loaded. Please check your connection.</p><button type="button" class="action-button">Try again</button></div>'
+    : '<p class="no-results" role="status">Featured publications could not load. <a class="link-emphasis" href="research.html">Open the publication list to try again.</a></p>';
+  list.querySelector("button")?.addEventListener("click", () => location.reload());
+}
 
 const SEARCH_PAGES = [
   "index.html",
@@ -28,6 +44,9 @@ const SEARCH_PAGES = [
 ];
 const MAX_SEARCH_RESULTS = 12;
 let searchIndexPromise = null;
+// The dialog arrives a moment after the button. An earlier click opens it then.
+let openSearch = null;
+let searchWanted = false;
 
 // Neighbouring terms, such as a first and last name, share one mark.
 function highlightTerms(value, terms) {
@@ -36,9 +55,17 @@ function highlightTerms(value, terms) {
   const any = `(?:${[...terms].sort((a, b) => b.length - a.length).join("|")})`;
   let last = 0;
   let output = "";
-  for (const { 0: found, index } of ` ${plainText(text)}`.matchAll(new RegExp(`${any}(?: {1,2}${any})*`, "g"))) {
-    // As in the search itself, a short term counts only at the start of a word.
-    if (found.length < 4 && /[\p{L}\p{N}]/u.test(text[index - 2] || "")) continue;
+  const plain = ` ${plainText(text)}`;
+  const pattern = new RegExp(`${any}(?: {1,2}${any})*`, "g");
+  for (let match; (match = pattern.exec(plain));) {
+    const { 0: found, index } = match;
+    const first = found.split(" ")[0].length;
+    // As in the search itself, a short term counts only at the start of a word or of a part ("wildDISCO").
+    if (first <= SHORT_TERM && /[\p{L}\p{N}]/u.test(text[index - 2] || "") &&
+      !/\p{Ll}\p{Lu}/u.test(text.slice(index - 2, index))) {
+      pattern.lastIndex = index + first; // The next word can still count.
+      continue;
+    }
     output += `${escapeHTML(text.slice(last, index - 1))}<mark class="highlight">${escapeHTML(text.slice(index - 1, index - 1 + found.length))}</mark>`;
     last = index - 1 + found.length;
   }
@@ -61,6 +88,35 @@ function initializeBackButton() {
       watcher.destroy();
       watcher = null;
     }
+  });
+}
+
+// When an Android phone is turned, Chrome holds on to what lies at the top edge of the window.
+// Here that is always the fixed header, so readers would end up at another paper. Hold on to the
+// middle of the window instead, as iPhones and iPads do by themselves.
+function initializeTurning() {
+  if (!window.matchMedia("(pointer: coarse)").matches || CSS.supports("-webkit-touch-callout", "none")) return;
+  const root = document.documentElement;
+  let width = root.clientWidth;
+  let place = null;
+  let timer;
+  window.addEventListener("scroll", () => {
+    timer ||= setTimeout(() => {
+      timer = 0;
+      const middle = innerHeight / 2;
+      const element = document.elementsFromPoint(width / 2, middle).find(e => e.matches("main *, footer *"));
+      const box = element?.getBoundingClientRect();
+      place = window.scrollY > 0 && box?.height ? { element, part: (middle - box.top) / box.height } : null;
+    }, 100);
+  }, { passive: true });
+  window.addEventListener("resize", () => {
+    if (root.clientWidth === width) return; // only the address bar or the keyboard
+    width = root.clientWidth;
+    timer = clearTimeout(timer);
+    if (place?.element.isConnected) requestAnimationFrame(() => {
+      const box = place.element.getBoundingClientRect();
+      window.scrollBy({ top: box.top + place.part * box.height - innerHeight / 2, behavior: "instant" });
+    });
   });
 }
 
@@ -99,6 +155,12 @@ function initializeUI() {
       field.dispatchEvent(new Event("input", { bubbles: true }));
       return;
     }
+    const button = e.target.closest(".search-btn");
+    searchWanted = Boolean(button) && !openSearch; // Any other click means that the visitor has gone on.
+    if (button) {
+      openSearch?.(button);
+      return;
+    }
     if (e.target.closest(".overlay-close, .blur-bg")) closeOverlay(e.target.closest(".overlay"));
   });
 
@@ -118,12 +180,10 @@ function initializeSearch() {
   // Fragments can arrive in either order, including on a slow connection.
   const button = document.querySelector(".search-btn");
   const overlay = document.getElementById("search-overlay");
-  const input = overlay?.querySelector(".search-input");
-  const results = overlay?.querySelector(".search-results");
-  if (!button) return;
-  button.hidden = !input || !results;
-  if (button.hidden || button.dataset.searchReady) return;
-  button.dataset.searchReady = "true";
+  if (button) button.hidden = Boolean(document.querySelector('[data-component-error="search-overlay"]'));
+  if (!overlay || openSearch) return;
+  const input = overlay.querySelector(".search-input");
+  const results = overlay.querySelector(".search-results");
   // On iOS the keyboard shrinks the visual viewport without resizing the
   // layout viewport. Keep the last result reachable without disabling zoom.
   const viewport = window.visualViewport;
@@ -138,14 +198,14 @@ function initializeSearch() {
   }, { passive: true });
   viewport?.addEventListener("resize", fitSearch, { passive: true });
   viewport?.addEventListener("scroll", fitSearch, { passive: true });
-  button.addEventListener("click", () => {
-    openOverlay(overlay, button);
+  openSearch = opener => {
+    openOverlay(overlay, opener);
     fitSearch();
     input.focus({ preventScroll: true });
     // Typing replaces the previous search. Its results stay until then.
     input.select();
     getSearchIndex().catch(() => {});
-  });
+  };
 
   let revision = 0;
   let loading;
@@ -190,12 +250,21 @@ function initializeSearch() {
     if (request !== revision || input.value.trim().toLowerCase() !== q) return;
 
     const terms = searchTerms(rawQuery);
+    const marks = printedForms(terms);
     const phrase = terms.join(" ");
-    // The page itself first, then the phrase in a title, then a title with every term.
-    const rank = title => title === phrase ? 3 : ` ${title} `.includes(` ${phrase} `) ? 2 : Number(matchesTerms(` ${title}`, terms));
+    const hasTerms = termMatcher(terms);
+    const hasWords = termMatcher(terms, false);
+    // The page itself first, then titles with the phrase or with every term, then the words
+    // as typed, so that "Martins" comes before "Martin".
+    const rank = ({ searchTitle, searchText }) => {
+      const title = ` ${searchTitle}`;
+      if (searchTitle === phrase) return 5;
+      if (`${title} `.includes(` ${phrase} `)) return 4;
+      return hasWords(title) ? 3 : hasTerms(title) ? 2 : Number(hasWords(searchText));
+    };
     const matches = !terms.length ? [] : index
-      .filter(p => matchesTerms(p.searchText, terms))
-      .map(p => [rank(p.searchTitle), p]).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
+      .filter(p => hasTerms(p.searchText))
+      .map(p => [rank(p), p]).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
 
     if (!matches.length) {
       if (index.partial) return showFailure();
@@ -209,8 +278,8 @@ function initializeSearch() {
     results.innerHTML = shown
       .map(p => `
           <a class="search-result-item" href="${escapeHTML(p.url)}">
-            <h3>${highlightTerms(p.title, terms)}</h3>
-            <p>${highlightTerms(searchSnippet(p, terms), terms)}</p>
+            <h3>${highlightTerms(p.title, marks)}</h3>
+            <p>${highlightTerms(searchSnippet(p, terms), marks)}</p>
           </a>`)
       .join("") + (matches.length > shown.length && papers ? `
           <a class="search-result-item is-more" href="${escapeHTML(`${siteAssetPath("research.html")}?q=${encodeURIComponent(rawQuery)}`)}">See all ${papers} matching publications</a>` : "");
@@ -231,6 +300,7 @@ function initializeSearch() {
   overlay.addEventListener("keydown", event => {
     if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
     if (event.key === "Enter" && event.target === input) {
+      event.preventDefault(); // Otherwise Firefox opens the link that receives the focus here.
       const links = results.querySelectorAll("a");
       if (links.length === 1) links[0].click();
       else links[0]?.focus();
@@ -246,15 +316,28 @@ function initializeSearch() {
       next.focus();
     }
   });
+  if (searchWanted && button && [button, document.body].includes(document.activeElement)) openSearch(button);
 }
 
-// Show the words around the phrase, or around the first term if it is split up.
-// As in the search itself, a short term only counts at the start of a word.
+// The forms in which the terms can be printed: "tumours" also as "tumor", "Rückert" as "Rueckert".
+const withUmlaut = term => term.replace(/([aou])e?(?=.)/g, "$1e?");
+function printedForms(terms) {
+  return terms.flatMap(term => [...new Set([term, american(term)])]
+    .flatMap(word => [withUmlaut(word), `${singular(word)}\\b`]));
+}
+
+// Show the words around the phrase, or around the first term that occurs if it is split up:
+// the initials in "JC Paetzold" are not in the text. A short term only counts at the start of a word.
 function searchSnippet({ content, plainContent }, terms) {
   const text = ` ${plainContent}`;
-  const lead = terms[0].length > 3 ? "" : " ";
-  const found = text.match(lead + terms.join(" +")) || text.match(lead + terms[0]);
+  const words = terms.map(term => {
+    const start = term.length > SHORT_TERM ? "" : " ";
+    return printedForms([term]).map(form => start + form).find(form => text.search(form) >= 0) || start + term;
+  });
+  const phrase = [words[0], ...words.slice(1).map(word => word.trim())].join(" +");
+  const found = text.match(phrase) || words.map(word => text.match(word)).find(Boolean);
   if (!found) return searchExcerpt(content, -1, 0);
+  const lead = found[0].startsWith(" ") ? " " : "";
   return searchExcerpt(content, found.index + lead.length - 1, found[0].length - lead.length);
 }
 
@@ -299,12 +382,16 @@ async function buildSearchIndex() {
       return entries;
     })
     .catch(() => []);
+  let failed = 0;
   const pageIndex = (
     await Promise.all(
       SEARCH_PAGES.map(async page => {
         try {
           const r = await fetch(versionedAssetURL(page), { signal: AbortSignal.timeout?.(10000) });
-          if (!r.ok) return null;
+          if (!r.ok) {
+            if (r.status !== 404) failed++; // A page that is gone needs no second attempt.
+            return null;
+          }
           const html = await r.text();
           const doc = new DOMParser().parseFromString(html, "text/html");
           // Controls are not content: the list of filters names every member.
@@ -315,6 +402,7 @@ async function buildSearchIndex() {
             content: `${doc.querySelector('meta[name="description"]')?.content || ""} ${(doc.querySelector("main") || doc.body).textContent}`
           });
         } catch {
+          failed++;
           return null;
         }
       })
@@ -325,7 +413,7 @@ async function buildSearchIndex() {
   const index = [...pageIndex, ...publicationIndex];
   if (!index.length) throw new Error("Search is unavailable");
   // Partial results can still be useful, but a later search should retry missing data.
-  if (pageIndex.length !== SEARCH_PAGES.length || !publicationIndex.length) {
+  if (failed || !publicationIndex.length) {
     searchIndexPromise = null;
     index.partial = true;
   }
@@ -470,14 +558,19 @@ function initializeCarousel() {
     if (document.readyState === "complete") prepare();
   };
   // Lazy figures in a clipped slide are only requested once the slide moves in.
-  // Ask for the neighbours early so that no slide arrives with empty frames.
+  // Ask for the neighbours early so that no slide arrives with empty frames. On a phone,
+  // the slide before the first one (half a megabyte) waits for a finger on the banner.
+  let touched = false;
   function prepare() {
-    for (const by of [1, slides.length - 1]) {
+    for (const by of idx || touched || canHover.matches ? [1, slides.length - 1] : [1]) {
       slides[(idx + by) % slides.length].querySelectorAll?.('img[loading="lazy"]')
         .forEach(img => { img.loading = "eager"; });
     }
   }
   window.addEventListener?.("load", prepare, { signal });
+  for (const type of ["pointerdown", "focusin"]) {
+    carousel.addEventListener(type, () => { touched = true; prepare(); }, { signal, once: true });
+  }
   const canHover = window.matchMedia("(hover: hover)");
   // Safari updates :hover later than it sends these events, so remember them instead.
   let hovering = canHover.matches && carousel.matches(":hover");
@@ -500,7 +593,15 @@ function initializeCarousel() {
     wrap.setAttribute("aria-live", active ? "off" : "polite");
     if (active) timer = setInterval(() => update(idx + 1, idx, 0, false, true), 8000);
   };
+  // A visitor who picks a slide stays on it. This is also the way to stop the
+  // banner, so it must not start again by itself (WCAG 2.2.2).
+  const stay = () => {
+    if (wrap.carouselPaused) return;
+    wrap.carouselPaused = true;
+    document.dispatchEvent(new CustomEvent("banner-stopped"));
+  };
   const goTo = (index, jump = false) => {
+    stay();
     if (!gesture) update(index, currentPosition(), motion?.velocity?.() || 0, jump || fades.length > 0, true);
     sync();
   };
@@ -599,6 +700,8 @@ function initializeCarousel() {
       }
       gesture.panning = true;
       suppressClick = true;
+      // Firefox has begun to mark text by now, and would go on over the next slide.
+      window.getSelection()?.removeAllRanges();
       fades.forEach(fade => fade.cancel());
       fades = [];
       if (event.type === "pointermove") carousel.setPointerCapture(event.pointerId);
@@ -646,6 +749,7 @@ function initializeCarousel() {
     const projected = distance - .14 * speed;
     const step = Math.abs(travel) >= 12 && Math.abs(projected) > Math.min(110, width * .27)
       && projected * travel > 0 ? Math.sign(travel) : 0;
+    if (step) stay();
     update(panning ? base + step : idx, position, -speed / width);
     sync();
   }, { signal });
@@ -690,10 +794,13 @@ const CONTACT_FIELD_LIMITS = { name: 120, email: 200, message: 4000 };
 
 function validateContactData(data) {
   for (const [field, limit] of Object.entries(CONTACT_FIELD_LIMITS)) {
-    if (!data[field]) return { field, message: "Please complete this field." };
-    if (data[field].length > limit) return { field, message: `Please use ${limit} characters or fewer.` };
+    if (!data[field]) return { field, message: field === "message" ? "Please write a message." : `Please enter your ${field}.` };
+    if (data[field].length > limit) {
+      return { field, message: `Please use ${limit} characters or fewer. Your ${field} has ${data[field].length}.` };
+    }
   }
-  if (!/^[^@\s]+@[^@\s.]+\.[^@\s]+$/.test(data.email)) {
+  // The same rule as isAddress_ in scripts/contact-form.gs.
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(data.email)) {
     return { field: "email", message: "Please enter a valid email address." };
   }
   if (data.message.length < 10) return { field: "message", message: "Please write at least 10 characters." };
@@ -703,6 +810,13 @@ function validateContactData(data) {
   return null;
 }
 
+// Firefox keeps "info@müller.de" as typed. Mail servers and the backend know that domain as "xn--mller-kva.de".
+function plainAddress(email) {
+  return email.replace(/@(.*[^\x00-\x7f].*)$/, (typed, domain) => {
+    try { return `@${new URL(`http://${domain}`).hostname}`; } catch { return typed; }
+  });
+}
+
 async function sendContactMessage(data) {
   const result = await fetchJSONWithTimeout(CONTACT_ENDPOINT, {
     method: "POST",
@@ -710,8 +824,11 @@ async function sendContactMessage(data) {
     headers: { "Content-Type": "text/plain;charset=UTF-8" },
     body: JSON.stringify(data),
     mode: "cors",
-    credentials: "omit"
-  });
+    credentials: "omit",
+    // The message still arrives when the visitor closes the page at once.
+    keepalive: true
+    // The backend may wait 10 seconds for its turn, twice. Giving up earlier leads to messages that arrive twice.
+  }, 30000);
   if (result?.ok !== true) throw new Error("The contact service did not confirm receipt");
 }
 
@@ -736,17 +853,32 @@ function initializeContactForm() {
   form.appendChild(trap);
   const openedAt = Date.now();
   let pending = false;
+  let sent = false;
+  // An error stands below its field, everything else below the button, and always inside the window.
+  function say(message, input) {
+    input?.closest(".form-group").after(status);
+    status.textContent = message;
+    input?.focus();
+    status.scrollIntoView({ block: "nearest" });
+  }
   // Use the inline status for custom errors. A native validation bubble on
   // the last field can cover Send even after the message has been corrected.
   form.addEventListener("input", ({ target }) => {
+    if (sent) status.textContent = "";
+    sent = false;
     if (target.getAttribute("aria-describedby") !== status.id) return;
     target.setCustomValidity("");
     target.removeAttribute("aria-invalid");
     target.removeAttribute("aria-describedby");
     status.textContent = "";
+    // Back to its place at once: screen readers can miss the next message if the region moves along with it.
+    button.after(status);
   });
   form.addEventListener("invalid", event => {
-    if (event.target.getAttribute("aria-describedby") === status.id) event.preventDefault();
+    if (event.target.getAttribute("aria-describedby") !== status.id) return;
+    event.preventDefault();
+    // Send was pressed again without a correction.
+    say(status.textContent, event.target);
   }, true);
 
   form.addEventListener("submit", async event => {
@@ -755,6 +887,7 @@ function initializeContactForm() {
     const values = new FormData(form);
     const data = Object.fromEntries(Object.keys(CONTACT_FIELD_LIMITS)
       .map(key => [key, String(values.get(key) || "").trim()]));
+    data.email = plainAddress(data.email);
     Object.assign(data, {
       website: String(values.get("website") || ""),
       elapsed: Date.now() - openedAt,
@@ -764,22 +897,21 @@ function initializeContactForm() {
     if (invalid) {
       const input = form.elements.namedItem(invalid.field);
       input?.setCustomValidity(invalid.message);
-      status.textContent = invalid.message;
       input?.setAttribute("aria-invalid", "true");
       input?.setAttribute("aria-describedby", status.id);
-      input?.focus();
+      say(invalid.message, input);
       return;
     }
     if (data.elapsed < 2500) {
-      status.textContent = "Please wait a moment, then send your message.";
+      say("Please wait a moment, then send your message.");
       return;
     }
     const refocus = document.activeElement === button;
     pending = true;
     button.disabled = true;
     button.textContent = "Sending…";
-    form.setAttribute("aria-busy", "true");
-    status.textContent = "Sending your message…";
+    // No aria-busy on the form: screen readers skip every message inside a busy element.
+    say("Sending your message…");
     try {
       await sendContactMessage(data);
       const current = new FormData(form);
@@ -787,6 +919,7 @@ function initializeContactForm() {
         status.textContent = "Your original message was received. Your latest edits have not been sent.";
       } else {
         status.textContent = "Thank you. Your message has been received.";
+        sent = true;
         form.reset();
         // Safari keeps the labels raised when a script empties the fields.
         form.querySelectorAll("label").forEach(label => {
@@ -796,12 +929,11 @@ function initializeContactForm() {
         });
       }
     } catch {
-      status.textContent = "We could not confirm delivery. Your message is still here. Please try again.";
+      say("We could not confirm delivery. Your message is still here. Please try again.");
     } finally {
       pending = false;
       button.disabled = false;
       button.replaceChildren(...buttonContents);
-      form.removeAttribute("aria-busy");
       if (refocus && document.activeElement === document.body) button.focus({ preventScroll: true });
     }
   });
@@ -897,6 +1029,9 @@ function initializeHorizontalScroller(container, prev, next, takeOver = () => fa
         : card.offsetLeft - first.offsetLeft);
     });
   });
+  // Firefox has no -webkit-user-drag. There, a click that slips by a few pixels
+  // would drag the link away instead of opening it.
+  container.addEventListener("dragstart", event => event.preventDefault());
   // Pulling the row with the mouse is not a click on the card under it.
   let pressed = null;
   container.addEventListener("pointerdown", event => { pressed = event; }, { passive: true });
@@ -934,7 +1069,7 @@ function initializeGallery() {
   let moving = false; // otherwise a plain scroller with two ends
   let lefts = [], widths = [], loop = 0;
   let offset = 0; // resting translateX of the track
-  let motion = null, goal = null, ownScroll = 0, arranging, resting;
+  let motion = null, goal = null, ownScroll = 0, shown = 0, arranging, resting;
 
   const liveOffset = () => motion ? new DOMMatrixReadOnly(getComputedStyle(track).transform).m41 : offset;
   // How far along the endless row the left edge of the view is.
@@ -948,8 +1083,8 @@ function initializeGallery() {
   };
 
   function scrollTo(x) {
-    view.scrollLeft = x;
-    ownScroll = view.scrollLeft;
+    view.scrollTo({ left: x, behavior: "instant" });
+    ownScroll = shown = view.scrollLeft;
   }
   function place(x) {
     offset = x;
@@ -1116,6 +1251,7 @@ function initializeGallery() {
     if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) hold("scroll", { until: 2500 });
   }, { passive: true });
   view.addEventListener("scroll", () => {
+    shown = view.scrollLeft;
     if (!moving || Math.abs(view.scrollLeft - ownScroll) < 1) return;
     goal = null;
     hold("scroll", { until: 2500 });
@@ -1124,8 +1260,12 @@ function initializeGallery() {
   view.addEventListener("focusin", event => {
     if (!showsFocus(event.target)) return;
     hold("focus");
-    // The browser is content with a slice of the photo. After an enlarged photo the page stays where it is.
-    if (moving && event.target !== view && !holds.has("modal")) requestAnimationFrame(() => event.target.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    // After an enlarged photo the page stays where it is.
+    if (!moving || event.target === view || holds.has("modal")) return;
+    // Firefox has already jumped to a photo that was out of sight. Glide there from the old place instead.
+    if (Math.abs(view.scrollLeft - shown) > 1) view.scrollTo({ left: shown, behavior: "instant" });
+    // The browser is content with a slice of the photo, so show all of it. Safari needs a frame more to know its place.
+    requestAnimationFrame(() => requestAnimationFrame(() => event.target.scrollIntoView({ block: "nearest", inline: "nearest" })));
   });
   view.addEventListener("focusout", () => release("focus"));
   // Someone who moves the pointer no longer needs the focus ring to stand still.

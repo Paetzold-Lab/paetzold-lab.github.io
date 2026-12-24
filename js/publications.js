@@ -30,7 +30,7 @@ function isMember(author, members) {
 function updateSortDirectionControl(button) {
   if (!button) return;
   button.classList.toggle("descending", !sortConfig.ascending);
-  button.setAttribute("aria-label", sortConfig.ascending ? "Sort ascending" : "Sort descending");
+  button.setAttribute("aria-label", sortConfig.ascending ? "Order: ascending" : "Order: descending");
 }
 
 let publications = [];
@@ -47,7 +47,7 @@ let publicationsLoaded = false;
 async function fetchPublications() {
   const data = await loadPublicationData();
   publicationMeta = { lastUpdated: data.lastUpdated, automation: data.automation };
-  categories = data.categories;
+  categories = { ...data.categories, code: "Code & data" };
   updateFilterButtons(Object.keys(categories));
   return data.publications.map(p => ({
     ...p,
@@ -57,7 +57,9 @@ async function fetchPublications() {
       pdf: safeURL(p.pdf_link),
       source: safeURL(p.url) || safeURL(scholarURL(p.scholar_link)),
       doi: safeURL(doiURL(p.doi)),
-      demo: safeURL(p.demo_url)
+      demo: safeURL(p.demo_url),
+      code: safeURL(p.code_url),
+      data: safeURL(p.data_url)
     }
   }));
 }
@@ -79,9 +81,7 @@ async function loadAndRenderPublications() {
     container.innerHTML = '<div class="no-results" role="alert"><p>Publications could not be loaded. Please check your connection.</p><button type="button" class="action-button retry-publications">Try again</button></div>';
     const meta = document.getElementById("pub-update-meta");
     if (meta) meta.textContent = "Publication list unavailable.";
-    const pages = document.querySelector(".page-numbers");
-    if (pages) pages.innerHTML = "";
-    document.querySelectorAll(".pagination-btn").forEach(button => { button.disabled = true; });
+    document.querySelector(".pagination")?.toggleAttribute("hidden", true);
   } finally {
     container.removeAttribute("aria-busy");
   }
@@ -135,6 +135,9 @@ function updateFilterButtons(ids) {
   attachFilterListeners();
 }
 
+// Back can leave a step within the page, such as the skip link. The list stays, so its address stays too.
+window.addEventListener?.("popstate", syncURL);
+
 document.addEventListener("DOMContentLoaded", () => {
   const container = document.getElementById("publications-container");
   const pages = document.querySelector(".page-numbers");
@@ -150,15 +153,21 @@ document.addEventListener("DOMContentLoaded", () => {
   activeFilter = params.get("filter") || "all";
   const member = params.get("member");
   activeMember = LAB_MEMBERS.includes(member) ? member : "";
-  const query = (params.get("q") || params.get("search") || "").trim();
-  searchQuery = query.toLowerCase();
-  if (searchInput) searchInput.value = query;
+  const linked = (params.get("q") || params.get("search") || "").trim();
+  // On a slow connection, visitors can type before this script arrives.
+  const typed = searchInput?.value.trim();
+  searchQuery = (typed || linked).toLowerCase();
+  if (searchInput && !typed) searchInput.value = linked;
   const field = params.get("sort");
   sortConfig.field = [...sortSel?.options || []].some(option => option.value === field) ? field : "priority";
   sortConfig.ascending = params.has("order") ? params.get("order") === "asc" : startsAscending(sortConfig.field);
   // After Back, the browser puts the old choice into the menu without an event.
   if (sortSel) sortSel.value = sortConfig.field;
   currentPage = Math.max(1, parseInt(params.get("page"), 10) || 1);
+  if (typed && typed !== linked) {
+    currentPage = 1;
+    syncURL();
+  }
   attachFilterListeners();
   attachMemberFilterListeners();
   applyFiltersAndRender("initial");
@@ -188,6 +197,8 @@ document.addEventListener("DOMContentLoaded", () => {
       clearPublicationFilters();
       container.focus({ preventScroll: true });
     }
+    const cite = event.target.closest("[data-cite]");
+    if (cite) copyCitation(cite);
   });
   document.getElementById("clear-pub-filters")?.addEventListener("click", event => {
     clearPublicationFilters();
@@ -220,6 +231,14 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   searchInput?.addEventListener("input", scheduleSearch);
   searchInput?.addEventListener("compositionend", scheduleSearch);
+
+  // On phones the topics and people scroll sideways. A browser leaves a button
+  // that it reaches with the Tab key cut off at the edge.
+  document.querySelector(".pub-controls")?.addEventListener("focusin", event => {
+    if (event.target.matches(":is(.pub-filters, .pub-member-filters) button:focus-visible")) {
+      event.target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
+  });
 
   function goToPage(page) {
     if (page === currentPage || !container || !publicationsLoaded) return;
@@ -313,10 +332,11 @@ function attachMemberFilterListeners() {
   );
 }
 
+// The fades grow with the way to go. Switched on at once, they would blink under the finger.
 function updateFilterEdges(row) {
-  const remaining = row.scrollWidth - row.clientWidth - row.scrollLeft;
-  row.classList.toggle("has-earlier", row.scrollLeft > 1);
-  row.classList.toggle("has-more", remaining > 1);
+  const fade = way => `${Math.min(24, Math.max(0, way))}px`;
+  row.style.setProperty("--fade-start", fade(row.scrollLeft));
+  row.style.setProperty("--fade-end", fade(row.scrollWidth - row.clientWidth - row.scrollLeft));
 }
 
 function revealActiveFilters(group = ".pub-filters, .pub-member-filters", animate = false) {
@@ -344,17 +364,20 @@ function revealActiveFilters(group = ".pub-filters, .pub-member-filters", animat
 
 function resultsInset() {
   const panel = document.querySelector(".pub-controls");
+  const header = document.querySelector(".header");
   const style = getComputedStyle(panel);
-  return 16 + (style.position === "sticky"
-    ? parseFloat(style.top) + panel.offsetHeight
-    : document.querySelector(".header").offsetHeight);
+  if (style.position === "sticky") return 16 + parseFloat(style.top) + panel.offsetHeight;
+  // In very low windows the header scrolls away with the page.
+  return 16 + (getComputedStyle(header).position === "fixed" ? header.offsetHeight : 0);
 }
 
 // On a phone the filters fill the first screen. Someone who picked a paper in
-// the site search should see that paper. Reload and Back keep their position.
+// the site search should see that paper. Reload and Back keep their position,
+// and someone who is already typing here keeps the field.
 function showLinkedPaper() {
   const fresh = performance.getEntriesByType("navigation")[0]?.type === "navigate";
   if (!searchQuery || !fresh || window.scrollY || !window.matchMedia("(max-width: 768px)").matches) return;
+  if (document.activeElement?.matches(".pub-search input")) return;
   // Safari runs this before the style sheets are applied. The first frame comes after them.
   requestAnimationFrame(() => document.getElementById("publications-container").scrollIntoView({ behavior: "instant" }));
 }
@@ -404,7 +427,7 @@ function updatePublicationMeta(visibleCount = publications.length) {
   const count = publications.length;
   const date = publicationMeta.lastUpdated ? new Date(publicationMeta.lastUpdated) : null;
   const dateLabel = date && !Number.isNaN(date.getTime())
-    ? date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+    ? date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
     : "";
   const countLabel = visibleCount === count
     ? `${count} publications`
@@ -425,11 +448,12 @@ function publicationText(p) {
 }
 
 function getFilteredPublications() {
-  let filtered =
-    activeFilter === "all" ? publications : publications.filter(p => p.categories?.includes(activeFilter));
+  let filtered = activeFilter === "all" ? publications : publications.filter(p => activeFilter === "code"
+    ? p.links?.code || p.links?.data : p.categories?.includes(activeFilter));
 
   const terms = searchTerms(searchQuery);
-  if (terms.length) filtered = filtered.filter(p => matchesTerms(publicationText(p), terms));
+  const hasTerms = termMatcher(terms);
+  if (terms.length) filtered = filtered.filter(p => hasTerms(publicationText(p)));
   if (activeMember) {
     filtered = filtered.filter(p => p.source_members?.length ? p.source_members.includes(activeMember)
       : String(p.authors || "").split(/[,;]|\band\b/i).some(author => isMember(author, [activeMember])));
@@ -445,7 +469,7 @@ function highlightAuthors(authors, members = []) {
 // Long lists keep the first three authors, the last two and everyone from the lab.
 function formatAuthors(raw, members = []) {
   if (!raw) return "";
-  const list = raw.replace(/ and /g, ", ").split(",").map(a => a.trim()).filter(Boolean);
+  const list = String(raw).replace(/ and /g, ", ").split(",").map(a => a.trim()).filter(Boolean);
   // Some records already end in an ellipsis. Their last visible author
   // is not necessarily the final author of the paper.
   if (["...", "…"].includes(list.at(-1))) {
@@ -458,10 +482,14 @@ function formatAuthors(raw, members = []) {
 
 function sortPublications(arr) {
   // A link to one paper must show that paper first, also if others mention it.
-  const phrase = searchTerms(searchQuery).join(" ");
+  // Papers with the words as typed come before those with the singular of a plural.
+  const terms = searchTerms(searchQuery);
+  const phrase = terms.join(" ");
+  const hasPhrase = termMatcher([phrase]);
+  const hasWords = termMatcher(terms, false);
   const named = new Map(!phrase ? [] : arr.map(p => {
     const title = searchTerms(p.title).join(" ");
-    return [p, title === phrase ? 2 : Number(matchesTerms(` ${title}`, [phrase]))];
+    return [p, title === phrase ? 3 : hasPhrase(` ${title}`) ? 2 : Number(hasWords(publicationText(p)))];
   }));
   const rank = p => p.promotion_rank != null && Number.isFinite(+p.promotion_rank) ? +p.promotion_rank : 9999;
   const recent = (a, b) => (+b.year || 0) - (+a.year || 0) || (+b.citations || 0) - (+a.citations || 0);
@@ -546,8 +574,11 @@ function renderPublication(p, index = 0) {
         <div class="pub-links">
           ${p.links.demo ? `<a href="${escapeHTML(p.links.demo)}" class="btn-link demo" target="_blank" rel="noopener" aria-label="Open live demo for ${title}">Demo</a>` : ""}
           ${p.links.pdf ? `<a href="${escapeHTML(p.links.pdf)}" class="btn-link pdf" target="_blank" rel="noopener" aria-label="Open PDF for ${title}">PDF</a>` : ""}
+          ${p.links.code ? `<a href="${escapeHTML(p.links.code)}" class="btn-link code" target="_blank" rel="noopener" aria-label="Code for ${title}">Code</a>` : ""}
+          ${p.links.data ? `<a href="${escapeHTML(p.links.data)}" class="btn-link data" target="_blank" rel="noopener" aria-label="Data for ${title}">Data</a>` : ""}
           ${doi && !duplicateDOI ? `<a href="${escapeHTML(doi)}" class="btn-link doi" target="_blank" rel="noopener" aria-label="Open DOI for ${title}">DOI</a>` : ""}
           ${source && !samePage ? `<a href="${escapeHTML(source)}" class="btn-link link" target="_blank" rel="noopener" aria-label="${sourceLabel} link for ${title}">${sourceLabel}</a>` : ""}
+          <button type="button" class="btn-link cite" data-cite="${escapeHTML(p.id)}" aria-label="Cite: copy BibTeX for ${title}"><span>Cite</span><span>Copied</span></button>
         </div>
       </div>
     </article>`;
@@ -564,6 +595,7 @@ function renderPublications(list) {
     document.querySelector(".pagination-btn.prev")?.setAttribute("disabled", "");
     document.querySelector(".pagination-btn.next")?.setAttribute("disabled", "");
     document.querySelector(".pagination")?.toggleAttribute("hidden", true);
+    box.setAttribute("aria-label", "Publication results");
     return;
   }
 
@@ -571,6 +603,104 @@ function renderPublications(list) {
   const slice = list.slice(start, start + ITEMS_PER_PAGE);
   box.innerHTML = slice.map((pub, index) => renderPublication(pub, index)).join("");
   updatePagination(list.length);
+}
+
+/* --- citations --- */
+
+// Reference lists spell these out. Every other venue is cited as printed on the card.
+const PROCEEDINGS = {
+  AAAI: "AAAI Conference on Artificial Intelligence",
+  CVPR: "IEEE/CVF Conference on Computer Vision and Pattern Recognition",
+  ECCV: "European Conference on Computer Vision",
+  ICCV: "IEEE/CVF International Conference on Computer Vision",
+  ICLR: "International Conference on Learning Representations",
+  ICML: "International Conference on Machine Learning",
+  IPMI: "Information Processing in Medical Imaging",
+  ISBI: "IEEE International Symposium on Biomedical Imaging",
+  MICCAI: "Medical Image Computing and Computer Assisted Intervention",
+  MIDL: "Medical Imaging with Deep Learning",
+  NeurIPS: "Advances in Neural Information Processing Systems",
+  WACV: "IEEE/CVF Winter Conference on Applications of Computer Vision"
+};
+
+const TEX = {
+  "\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}", "–": "--", "—": "---", "’": "'",
+  "₂": "$_2$", "₄": "$_4$", "⁺": "$^+$", "β": "$\\beta$", "ν": "$\\nu$", "χ": "$\\chi$"
+};
+const texText = value => String(value ?? "").normalize("NFC")
+  .replace(/[\\~^–—’₂₄⁺βνχ&%$#_{}]/g, c => TEX[c] || `\\${c}`);
+
+// paetzold2021whole. A second paper with the same key gets a "b".
+const citationKeys = new WeakMap();
+function citationKey(pub) {
+  if (!citationKeys.has(pub)) {
+    const used = new Set();
+    (publications.includes(pub) ? publications : [pub]).forEach(p => {
+      const words = text => plainText(text).split(" ").filter(Boolean);
+      const name = `${words(String(p.authors || "").split(",")[0]).at(-1) || "paper"}${p.year || ""}${
+        words(p.title).find(word => !/^(?:an?|the|on|of|for|from|in|to)$/.test(word)) || ""}`;
+      let key = name;
+      for (let n = 98; used.has(key); n++) key = name + String.fromCharCode(n);
+      used.add(key);
+      citationKeys.set(p, key);
+    });
+  }
+  return citationKeys.get(pub);
+}
+
+function bibtex(p) {
+  const venue = String(p.venue || "");
+  const thesis = venue.match(/^(.+ thesis), (.+)$/);
+  const meeting = venue.match(/^(.*?) ?\b(?:19|20)\d\d\b(?: \((.+)\))?$/);
+  const preprint = /^(?:\w+Rxiv|arXiv|Manuscript|US patent application)$/i.test(venue);
+  const [type, field, value] = thesis ? [/^PhD/.test(venue) ? "phdthesis" : "mastersthesis", "school", thesis[2]]
+    : preprint ? ["misc", "howpublished", venue]
+    : meeting ? ["inproceedings", "booktitle", PROCEEDINGS[meeting[1]] ? `${PROCEEDINGS[meeting[1]]} (${meeting[1]})` : meeting[1]]
+    : ["article", "journal", venue];
+  const doi = String(p.doi || "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+  const arxiv = venue === "arXiv" && arxivNumber(p);
+  const fields = {
+    title: `{${texText(p.title)}}`,
+    author: String(p.authors || "").split(/\s*,\s*/).filter(Boolean).map(name => /^(?:…|\.{3})$/.test(name) ? "others"
+      : / consortium$/i.test(name) ? `{${texText(name)}}` : texText(name)).join(" and "),
+    [field]: texText(value),
+    year: p.year,
+    note: meeting?.[2] && texText(meeting[2][0].toUpperCase() + meeting[2].slice(1)),
+    eprint: arxiv,
+    archivePrefix: arxiv && "arXiv",
+    doi,
+    url: !doi && safeURL(p.url)
+  };
+  return `@${type}{${citationKey(p)},\n${Object.entries(fields).filter(([, text]) => text)
+    .map(([name, text]) => `  ${name} = {${text}}`).join(",\n")}\n}\n`;
+}
+
+function saveBibTeX(name, text) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/x-bibtex;charset=utf-8" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+async function copyCitation(button) {
+  const pub = publications.find(p => String(p.id) === button.dataset.cite);
+  if (!pub) return;
+  const text = bibtex(pub);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    saveBibTeX(`${citationKey(pub)}.bib`, text); // The browser refused the clipboard.
+    return;
+  }
+  const status = document.getElementById("cite-status");
+  button.classList.add("copied");
+  if (status) status.textContent = "BibTeX copied";
+  clearTimeout(button.copiedTimer);
+  button.copiedTimer = setTimeout(() => {
+    button.classList.remove("copied");
+    if (status) status.textContent = "";
+  }, 1800);
 }
 
 function updatePagination(total) {
@@ -582,6 +712,8 @@ function updatePagination(total) {
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
   // One page needs no pager.
   pages.closest(".pagination").hidden = totalPages < 2;
+  document.getElementById("publications-container")?.setAttribute("aria-label",
+    totalPages < 2 ? "Publication results" : `Publication results, page ${currentPage} of ${totalPages}`);
   // Phones show a three-page window so the pager stays on a single row.
   const max = window.matchMedia(COMPACT_PAGER).matches ? 3 : 5;
   let s = Math.max(1, currentPage - Math.floor(max / 2));

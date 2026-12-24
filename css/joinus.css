@@ -1,6 +1,5 @@
 .join-page {
   padding-top: var(--header-height);
-  min-height: calc(100dvh - var(--header-height));
   background: var(--color-bg);
 }
 
@@ -124,19 +123,8 @@
   font-size: 1.1rem;
 }
 
-.link-emphasis {
-  text-decoration: underline;
-  font-weight: 600;
-  color: #000;
-  transition: opacity 0.3s;
-}
-
-.link-emphasis:hover {
-  opacity: 0.7;
-}
-
 @media (max-width: 768px) {
-  .positions-section { padding: 2rem 1rem; }
+  .positions-section { padding: 2rem; }
   .position-card { flex-basis: 100%; }
   .hero-section { padding: 2rem 1rem; }
   .hero-section h1 { font-size: 2rem; }
@@ -148,7 +136,6 @@
 @media (max-width: 480px) {
   .hero-section { padding: 1.5rem 1rem; }
   .positions-section { gap: 1.5rem; padding: 1.5rem 1rem; }
-  .position-content { padding: 1.2rem; }
   .position-content ul { padding-left: 0.8rem; }
   .position-content ul li:before { left: -0.8rem; }
 }

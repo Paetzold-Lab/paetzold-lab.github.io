@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src https://www.google.com; upgrade-insecure-requests" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Paetzold Lab</title>
+  <title>Paetzold Lab - Machine Learning for Medical Imaging at Weill Cornell Medicine</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Paetzold Lab develops machine learning methods for computer vision, medical imaging, topology, graph learning, and generative AI at Weill Cornell Medicine and Cornell Tech." />
   <meta name="robots" content="index, follow" />
@@ -15,13 +15,14 @@
   <link rel="apple-touch-icon" href="images/web_logo.png" />
   <link rel="manifest" href="site.webmanifest" />
   <meta property="og:site_name" content="Paetzold Lab" />
-  <meta property="og:title" content="Paetzold Lab" />
+  <meta property="og:title" content="Paetzold Lab - Machine Learning for Medical Imaging at Weill Cornell Medicine" />
   <meta property="og:description" content="Paetzold Lab develops machine learning methods for computer vision, medical imaging, topology, graph learning, and generative AI at Weill Cornell Medicine and Cornell Tech." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://paetzold-lab.github.io/" />
   <meta property="og:image" content="https://paetzold-lab.github.io/images/team/paetzold-lab-group-2026.jpg" />
+  <meta property="og:image:alt" content="Members of the Paetzold Lab at Cornell Tech in New York" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Paetzold Lab" />
+  <meta name="twitter:title" content="Paetzold Lab - Machine Learning for Medical Imaging at Weill Cornell Medicine" />
   <meta name="twitter:description" content="Paetzold Lab develops machine learning methods for computer vision, medical imaging, topology, graph learning, and generative AI at Weill Cornell Medicine and Cornell Tech." />
   <meta name="twitter:image" content="https://paetzold-lab.github.io/images/team/paetzold-lab-group-2026.jpg" />
   <script type="application/ld+json">
@@ -31,15 +32,15 @@
     {"@context":"https://schema.org","@type":"Organization","name":"Paetzold Lab","url":"https://paetzold-lab.github.io/","logo":"https://paetzold-lab.github.io/images/web_logo.png","description":"Paetzold Lab develops machine learning methods for computer vision, medical imaging, topology, graph learning, and generative AI at Weill Cornell Medicine and Cornell Tech.","parentOrganization":[{"@type":"CollegeOrUniversity","name":"Weill Cornell Medicine"},{"@type":"CollegeOrUniversity","name":"Cornell Tech"}]}
   </script>
 
-  <link rel="stylesheet" href="css/style.css?v=20261222c" />
-  <link rel="stylesheet" href="css/contact.css?v=20261222c" />
-  <link rel="stylesheet" href="css/research_show.css?v=20261222c" />
-  <script src="js/site-utils.js?v=20261222c" data-load-publications defer></script>
-  <script src="js/glass.js?v=20261222c" defer></script>
-  <script src="js/components.js?v=20261222c" defer></script>
-  <script src="js/main.js?v=20261222c" defer></script>
-  <script src="js/featured-publications.js?v=20261222c" defer></script>
-  <script src="js/motion.js?v=20261222c" defer></script>
+  <link rel="stylesheet" href="css/style.css?v=20261224a" />
+  <link rel="stylesheet" href="css/contact.css?v=20261224a" />
+  <link rel="stylesheet" href="css/research_show.css?v=20261224a" />
+  <script src="js/site-utils.js?v=20261224a" data-load-publications defer></script>
+  <script src="js/glass.js?v=20261224a" defer></script>
+  <script src="js/components.js?v=20261224a" defer></script>
+  <script src="js/main.js?v=20261224a" defer></script>
+  <script src="js/featured-publications.js?v=20261224a" defer></script>
+  <script src="js/motion.js?v=20261224a" defer></script>
 </head>
 <body>
   <!-- Component placeholders -->
@@ -60,7 +61,7 @@
     </nav>
 
     <div class="nav-right">
-      <button hidden class="search-btn" aria-label="Open search"><svg class="control-icon search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg></button>
+      <button class="search-btn" aria-label="Open search"><svg class="control-icon search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg></button>
     </div>
   </div>
 
@@ -106,7 +107,7 @@
     </div>
 
     <!-- Original carousel navigation -->
-    <div class="carousel-indicators" id="carousel-indicators"></div>
+    <div class="carousel-indicators" id="carousel-indicators" role="group" aria-label="Slides. Choosing one stops the automatic change."></div>
     <button type="button" hidden class="carousel-arrow left" id="carousel-prev" aria-label="Previous slide"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15.5 5-7 7 7 7"/></svg></button>
     <button type="button" hidden class="carousel-arrow right" id="carousel-next" aria-label="Next slide"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.5 5 7 7-7 7"/></svg></button>
   </section>
@@ -129,7 +130,7 @@
     
     <div class="pub-featured-wrapper">
       <button class="pub-scroll-btn left" id="pub-left" aria-label="Previous featured publications"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-      <div class="pub-featured" aria-busy="true">
+      <div class="pub-featured" tabindex="-1" aria-busy="true">
         <!-- Publications will be dynamically inserted here -->
       </div>
       <button class="pub-scroll-btn right" id="pub-right" aria-label="Next featured publications"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
@@ -137,7 +138,7 @@
 
     <div class="button-container">
       <a href="research.html" class="view-all-btn">
-        View All Publications
+        View all publications
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8-8-8z"/>
         </svg>
@@ -172,43 +173,43 @@
       </button>
       <button type="button" aria-haspopup="dialog" class="small-card">
         <span class="small-card-image">
-          <img src="images/team/wacv_0.jpg" srcset="images/team/wacv_0-525.webp 525w, images/team/wacv_0.jpg 788w" sizes="(max-width: 480px) 146px, 262px" alt="Lab members at WACV 2025" loading="lazy" decoding="async" width="788" height="1050">
+          <img src="images/team/wacv_0.jpg" srcset="images/team/wacv_0-525.webp 525w, images/team/wacv_0.jpg 788w" sizes="(max-width: 480px) 146px, 262px" alt="Two lab members beside their poster" loading="lazy" decoding="async" width="788" height="1050">
         </span>
         <span class="card-year">WACV 2025</span>
       </button>
       <button type="button" aria-haspopup="dialog" class="small-card">
         <span class="small-card-image">
-          <img src="images/team/wacv_1.jpeg" srcset="images/team/wacv_1-847.webp 847w, images/team/wacv_1.jpeg 1270w" sizes="(max-width: 480px) 236px, 423px" alt="Lab members presenting at WACV 2025" loading="lazy" decoding="async" width="1270" height="1050">
+          <img src="images/team/wacv_1.jpeg" srcset="images/team/wacv_1-847.webp 847w, images/team/wacv_1.jpeg 1270w" sizes="(max-width: 480px) 236px, 423px" alt="Four people on a stage, one of them holding up an award certificate" loading="lazy" decoding="async" width="1270" height="1050">
+        </span>
+        <span class="card-year">Honorable mention, WACV 2025</span>
+      </button>
+      <button type="button" aria-haspopup="dialog" class="small-card">
+        <span class="small-card-image">
+          <img src="images/team/wacv_2.png" srcset="images/team/wacv_2-1176.webp 1176w" sizes="(max-width: 480px) 342px, 614px" alt="Announcement of the Best Student Paper Honorable Mention for “Cross-domain and Cross-dimension Learning for Image-to-Graph Transformers” by Alexander Berger, Laurin Lux and colleagues" loading="lazy" decoding="async" width="1176" height="670">
         </span>
         <span class="card-year">WACV 2025</span>
       </button>
       <button type="button" aria-haspopup="dialog" class="small-card">
         <span class="small-card-image">
-          <img src="images/team/wacv_2.png" srcset="images/team/wacv_2-1176.webp 1176w" sizes="(max-width: 480px) 342px, 614px" alt="Poster session at WACV 2025" loading="lazy" decoding="async" width="1176" height="670">
-        </span>
-        <span class="card-year">WACV 2025</span>
-      </button>
-      <button type="button" aria-haspopup="dialog" class="small-card">
-        <span class="small-card-image">
-          <img src="images/team/2024_01.jpg" srcset="images/team/2024_01-661.webp 661w, images/team/2024_01.jpg 992w" sizes="(max-width: 480px) 184px, 330px" alt="Lab members at MICCAI 2024" loading="lazy" decoding="async" width="992" height="1050">
+          <img src="images/team/2024_01.jpg" srcset="images/team/2024_01-661.webp 661w, images/team/2024_01.jpg 992w" sizes="(max-width: 480px) 184px, 330px" alt="Two lab members beside their poster on graphs for classifying eye diseases" loading="lazy" decoding="async" width="992" height="1050">
         </span>
         <span class="card-year">MICCAI 2024</span>
       </button>
       <button type="button" aria-haspopup="dialog" class="small-card">
         <span class="small-card-image">
-          <img src="images/team/MICCAI.jpeg" srcset="images/team/MICCAI-455.webp 455w, images/team/MICCAI.jpeg 682w" sizes="(max-width: 480px) 127px, 227px" alt="Lab members at MICCAI 2024" loading="lazy" decoding="async" width="682" height="1050">
+          <img src="images/team/MICCAI.jpeg" srcset="images/team/MICCAI-455.webp 455w, images/team/MICCAI.jpeg 682w" sizes="(max-width: 480px) 127px, 227px" alt="Four people at night in front of a building lit in red" loading="lazy" decoding="async" width="682" height="1050">
         </span>
         <span class="card-year">MICCAI 2024</span>
       </button>
       <button type="button" aria-haspopup="dialog" class="small-card">
         <span class="small-card-image">
-          <img src="images/team/campus.jpeg" srcset="images/team/campus-933.webp 933w, images/team/campus.jpeg 1400w" sizes="(max-width: 480px) 260px, 466px" alt="Cornell Tech campus on Roosevelt Island" loading="lazy" decoding="async" width="1400" height="1050">
+          <img src="images/team/campus.jpeg" srcset="images/team/campus-933.webp 933w, images/team/campus.jpeg 1400w" sizes="(max-width: 480px) 260px, 466px" alt="Snowy riverside street on Roosevelt Island with the Manhattan skyline" loading="lazy" decoding="async" width="1400" height="1050">
         </span>
         <span class="card-year">Cornell Tech campus</span>
       </button>
       <button type="button" aria-haspopup="dialog" class="small-card">
         <span class="small-card-image">
-          <img src="images/team/Cornell-Tech.jpg" srcset="images/team/Cornell-Tech-1000.webp 1000w" sizes="(max-width: 480px) 292px, 525px" alt="Cornell Tech" loading="lazy" decoding="async" width="1000" height="667">
+          <img src="images/team/Cornell-Tech.jpg" srcset="images/team/Cornell-Tech-1000.webp 1000w" sizes="(max-width: 480px) 292px, 525px" alt="Aerial view of the campus, the East River and the Queensboro Bridge" loading="lazy" decoding="async" width="1000" height="667">
         </span>
         <span class="card-year">Cornell Tech campus</span>
       </button>
@@ -224,7 +225,7 @@
         <h2 class="typing-title">Send us a message</h2>
         <form class="contact-form" id="contact-form">
           <div class="form-group">
-            <input type="text" id="name" name="name" placeholder=" " required autocomplete="name" maxlength="120">
+            <input type="text" id="name" name="name" placeholder=" " required autocomplete="name" autocapitalize="words" maxlength="120" dir="auto">
             <label for="name">Your Name</label>
             <span class="focus-border"></span>
           </div>
@@ -236,7 +237,7 @@
           </div>
           
           <div class="form-group">
-            <textarea id="message" name="message" placeholder=" " required minlength="10" maxlength="4000"></textarea>
+            <textarea id="message" name="message" placeholder=" " required minlength="10" dir="auto"></textarea>
             <label for="message">Your Message</label>
             <span class="focus-border"></span>
           </div>
@@ -254,9 +255,10 @@
           <iframe
             title="Map showing the Cornell Tech campus"
             data-src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3022.29052440226!2d-73.95881038718849!3d40.75563443482199!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x89c259ba857dd7a7%3A0xa9377b1a9772ce08!2sCornell%20Tech!5e0!3m2!1sen!2sus!4v1736203182370!5m2!1sen!2sus"
-            width="100%" height="100%" class="map-frame" allowfullscreen="" loading="lazy"></iframe>
-          <noscript><iframe title="Map showing the Cornell Tech campus" src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3022.29052440226!2d-73.95881038718849!3d40.75563443482199!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x89c259ba857dd7a7%3A0xa9377b1a9772ce08!2sCornell%20Tech!5e0!3m2!1sen!2sus!4v1736203182370!5m2!1sen!2sus" width="100%" height="100%" class="map-frame" allowfullscreen="" loading="lazy"></iframe></noscript>
+            class="map-frame" allowfullscreen="" loading="lazy"></iframe>
+          <noscript><iframe title="Map showing the Cornell Tech campus" src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3022.29052440226!2d-73.95881038718849!3d40.75563443482199!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x89c259ba857dd7a7%3A0xa9377b1a9772ce08!2sCornell%20Tech!5e0!3m2!1sen!2sus!4v1736203182370!5m2!1sen!2sus" class="map-frame" allowfullscreen="" loading="lazy"></iframe></noscript>
         </div>
+        <address class="map-label">Cornell Tech, New&nbsp;York</address>
       </section>
     </div>
   </section>

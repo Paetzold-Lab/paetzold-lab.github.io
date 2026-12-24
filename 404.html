@@ -3,11 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    // Until June 2026 the site was published under /web/. Addresses such as /Team, /team/ or
+    // /join-us are not files either, but it is clear which page they mean.
+    const moved = location.pathname.match(/^\/web(\/[^/].*)$/);
+    const pages = { __proto__: null, research: "research", publications: "research", team: "team", people: "team",
+      pi: "pi", join_us: "join_us", joinus: "join_us", join: "join_us", contact: "contact" };
+    const page = pages[location.pathname.toLowerCase().replace(/^\/|(\.html?)?\/*$/g, "").replace("-", "_")];
+    const target = moved ? moved[1] : page && `/${page}.html`;
+    if (target && target !== location.pathname) location.replace(target + location.search + location.hash);
+  </script>
   <meta name="robots" content="noindex">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Page not found - Paetzold Lab</title>
   <link rel="icon" href="/images/web_logo.png" type="image/png">
-  <link rel="stylesheet" href="/css/style.css?v=20261222c">
+  <link rel="stylesheet" href="/css/style.css?v=20261224a">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -19,7 +29,7 @@
     <p>404</p>
     <h1>Page not found</h1>
     <p>This page may have moved, or the link may be incomplete.</p>
-    <p><a href="/">Go to the homepage</a> · <a href="/research.html">Browse publications</a> · <a href="/team.html">Meet the team</a></p>
+    <p><a href="/">Go to the homepage</a> · <a href="/research.html">Browse publications</a> · <a href="/team.html">Meet&nbsp;the&nbsp;team</a></p>
     <p>If you need help, <a href="/contact.html">contact the lab</a>.</p>
   </main>
 </body>

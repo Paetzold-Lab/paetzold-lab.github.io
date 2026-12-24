@@ -29,6 +29,7 @@
     };
     document.addEventListener("site-modal-change", sync);
     document.addEventListener("visibilitychange", sync);
+    document.addEventListener("banner-stopped", sync);
     reducedMotion.addEventListener("change", sync);
     finePointer.addEventListener("change", sync);
     sync();
@@ -154,7 +155,8 @@
         field = null;
         disabled = true;
       }
-      const wanted = enabled && inView && wideLayout.matches;
+      const wanted = enabled && inView && wideLayout.matches &&
+        !document.getElementById("carousel-wrapper")?.carouselPaused;
       if (wanted && !field && !disabled) field = createHeroField(hero);
       if (field) wanted ? field.start() : field.stop();
       if (field?.failed) {
@@ -282,8 +284,10 @@ void main() {
       // Software rendering (no GPU) would spend the CPU on decoration; keep the static banner.
       failIfMajorPerformanceCaveat: true
     });
-    const rendererInfo = gl?.getExtension("WEBGL_debug_renderer_info");
-    const renderer = rendererInfo ? String(gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL)) : "";
+    // Firefox names the graphics chip here. Chromium and Safari only do so through the extension.
+    let renderer = gl ? String(gl.getParameter(gl.RENDERER)) : "";
+    const rendererInfo = /^WebKit/.test(renderer) && gl.getExtension("WEBGL_debug_renderer_info");
+    if (rendererInfo) renderer = String(gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL));
     if (!gl || /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer) ||
       !gl.getExtension("OES_standard_derivatives")) {
       gl?.getExtension("WEBGL_lose_context")?.loseContext();

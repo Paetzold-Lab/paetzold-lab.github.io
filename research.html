@@ -6,7 +6,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Research - Paetzold Lab</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Recent and representative publications from Paetzold Lab in medical imaging, topology, graph learning, generative AI, and vision-language models." />
+  <meta name="description" content="Publications by the members of the Paetzold Lab in medical imaging, topology, graph learning, generative AI, and vision-language models." />
   <meta name="robots" content="index, follow" />
   <meta name="application-name" content="Paetzold Lab" />
   <meta name="apple-mobile-web-app-title" content="Paetzold Lab" />
@@ -16,23 +16,24 @@
   <link rel="manifest" href="site.webmanifest" />
   <meta property="og:site_name" content="Paetzold Lab" />
   <meta property="og:title" content="Research - Paetzold Lab" />
-  <meta property="og:description" content="Recent and representative publications from Paetzold Lab in medical imaging, topology, graph learning, generative AI, and vision-language models." />
+  <meta property="og:description" content="Publications by the members of the Paetzold Lab in medical imaging, topology, graph learning, generative AI, and vision-language models." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://paetzold-lab.github.io/research.html" />
   <meta property="og:image" content="https://paetzold-lab.github.io/images/team/paetzold-lab-group-2026.jpg" />
+  <meta property="og:image:alt" content="Members of the Paetzold Lab at Cornell Tech in New York" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Research - Paetzold Lab" />
-  <meta name="twitter:description" content="Recent and representative publications from Paetzold Lab in medical imaging, topology, graph learning, generative AI, and vision-language models." />
+  <meta name="twitter:description" content="Publications by the members of the Paetzold Lab in medical imaging, topology, graph learning, generative AI, and vision-language models." />
   <meta name="twitter:image" content="https://paetzold-lab.github.io/images/team/paetzold-lab-group-2026.jpg" />
 
-  <link rel="preload" href="data/publications.json?v=20261222c" as="fetch">
-  <link rel="stylesheet" href="css/style.css?v=20261222c">
-  <link rel="stylesheet" href="css/research.css?v=20261222c">
-  <script src="js/site-utils.js?v=20261222c" data-load-publications defer></script>
-  <script src="js/glass.js?v=20261222c" defer></script>
-  <script src="js/components.js?v=20261222c" defer></script>
-  <script src="js/main.js?v=20261222c" defer></script>
-  <script type="module" src="js/publications.js?v=20261222c" defer></script>
+  <link rel="preload" href="data/publications.json?v=20261224a" as="fetch">
+  <link rel="stylesheet" href="css/style.css?v=20261224a">
+  <link rel="stylesheet" href="css/research.css?v=20261224a">
+  <script src="js/site-utils.js?v=20261224a" data-load-publications defer></script>
+  <script src="js/glass.js?v=20261224a" defer></script>
+  <script src="js/components.js?v=20261224a" defer></script>
+  <script src="js/main.js?v=20261224a" defer></script>
+  <script type="module" src="js/publications.js?v=20261224a" defer></script>
 </head>
 <body>
   <!-- Component placeholders -->
@@ -53,7 +54,7 @@
     </nav>
 
     <div class="nav-right">
-      <button hidden class="search-btn" aria-label="Open search"><svg class="control-icon search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg></button>
+      <button class="search-btn" aria-label="Open search"><svg class="control-icon search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg></button>
     </div>
   </div>
 
@@ -66,7 +67,7 @@
       <header class="publications-head">
         <p class="section-kicker">Research</p>
         <h1>Publications</h1>
-        <p>Recent and representative work from the Paetzold Lab, organized by topic, people, citations, and publication year.</p>
+        <p>Work by the members of the Paetzold Lab, organized by topic, people, citations, and publication year.</p>
       </header>
 
       <div class="pub-controls">
@@ -111,6 +112,7 @@
           <button data-filter="registration">Registration</button>
           <button data-filter="classification">Classification</button>
           <button data-filter="uncertainty">Uncertainty</button>
+          <button data-filter="code">Code &amp; data</button>
         </div>
         <div class="pub-member-filters" role="group" aria-label="Filter publications by lab member">
           <span class="member-filter-label">People</span>
@@ -145,6 +147,7 @@
           <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
         </button>
       </div>
+      <span id="cite-status" class="visually-hidden" role="status"></span>
     </section>
     
     <!-- Collaborators Section -->
@@ -156,7 +159,7 @@
         <button class="scroll-btn prev" aria-label="Previous collaborators">
           <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         </button>
-        <div class="collab-container">
+        <div class="collab-container" tabindex="-1">
           <div class="collab-grid">
             <a href="https://aim-lab.io/" class="collab-item" target="_blank" rel="noopener">
                 <img src="images/collaborators/tum-logo.png" alt="" loading="lazy" decoding="async" width="500" height="500">

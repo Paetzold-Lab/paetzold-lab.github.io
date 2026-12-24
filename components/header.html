@@ -26,7 +26,8 @@
   function run(){
     // --- Set active nav link ---
     const isInSubdirectory = window.location.pathname.includes('/team_members_subpage/');
-    const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+    // GitHub also serves /research for research.html.
+    const file = (location.pathname.split('/').pop() || 'index').toLowerCase().replace(/^[^.]+$/, '$&.html');
     const map  = {
       'index.html'   : 'nav-home',
       'research.html': 'nav-research',

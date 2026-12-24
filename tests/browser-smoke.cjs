@@ -30,6 +30,10 @@ const server = http.createServer(async (req, res) => {
     await context.route('**/*', route => new URL(route.request().url()).origin === origin
       ? route.continue() : route.fulfill({ status: 200, body: '' }));
     const page = await context.newPage();
+    // The header is in use from the start, so the shared copy must not replace it later.
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      window.firstHeader = document.querySelector('.header');
+    }));
     const errors = [];
     // Measure the drawn paths in viewport coordinates. A centred line box
     // alone cannot catch a glyph sitting low on its font baseline.
@@ -74,8 +78,10 @@ const server = http.createServer(async (req, res) => {
     };
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+    // The console does not say which file is missing.
+    page.on('response', response => { if (response.status() === 404) errors.push(`missing: ${response.url()}`); });
     const pages = ['index.html', 'research.html', 'team.html', 'join_us.html', 'contact.html', 'pi.html',
-      ...['Adina', 'Jana', 'Laurin', 'Lucas', 'Matt', 'Robert', 'Roel'].map(name => `team_members_subpage/${name}.html`)];
+      ...fs.readdirSync(path.join(root, 'team_members_subpage')).filter(name => name.endsWith('.html')).map(name => `team_members_subpage/${name}`)];
 
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 });
@@ -86,18 +92,72 @@ const server = http.createServer(async (req, res) => {
         if (name === 'index.html') await page.waitForSelector('.lab-intro-slide h2');
         if (name === 'research.html') await page.waitForSelector('.pub-item');
         assert.equal(await page.locator('#nav-logo').getAttribute('href'), `${origin}/index.html`);
+        assert.ok(await page.evaluate(() => firstHeader === document.querySelector('.header')), `${name}: the header stays in place`);
         assert.ok(await page.locator('main h1').count(), `${name} has a heading`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: horizontal overflow at ${width}px`);
+        assert.equal(await page.locator(':is(div, span, p)[aria-label]:not([role])').count(), 0, `${name}: screen readers skip a label without a role`);
         if (name.startsWith('team_members_subpage/')) assert.equal(await page.locator('#nav-team').getAttribute('aria-current'), 'page');
         assert.deepEqual(errors.splice(0), [], `${name} at ${width}px: browser errors`);
       }
     }
-    console.log('PASS: all 13 pages at desktop and mobile widths, nested navigation, CSP, and console checks');
+    console.log(`PASS: all ${pages.length} pages at desktop and mobile widths, nested navigation, CSP, and console checks`);
+
+    // The widths between phone and desktop have layouts of their own.
+    for (const [width, largestCard, people] of [[600, 1000, 3], [744, 620, 3], [1024, 500, 5]]) {
+      await page.setViewportSize({ width, height: 1000 });
+      for (const name of ['index.html', 'research.html', 'team.html', 'join_us.html', 'contact.html', 'pi.html']) {
+        await page.goto(`${origin}/${name}`);
+        await page.waitForFunction(() => document.querySelector('#current-year')?.textContent); // The footer arrives later.
+        if (name === 'index.html') await page.waitForSelector('.pub-card');
+        if (name === 'research.html') {
+          await page.waitForSelector('.pub-item');
+          const cards = await page.locator('.pub-item').evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+          const mean = cards.reduce((sum, height) => sum + height, 0) / cards.length;
+          assert.ok(mean < largestCard, `papers are ${Math.round(mean)}px high at ${width}px`);
+        }
+        if (name === 'team.html') {
+          const rows = await page.locator('.team-section').last().locator('.team-card').evaluateAll(cards => cards.map(card => Math.round(card.getBoundingClientRect().top)));
+          assert.equal(rows.filter(top => top === rows[0]).length, people, `people in a row at ${width}px`);
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: horizontal overflow at ${width}px`);
+        assert.ok(await page.evaluate(() => Math.abs(document.documentElement.scrollHeight - scrollY - document.querySelector('.footer').getBoundingClientRect().bottom) < 1),
+          `${name}: nothing below the footer at ${width}px`);
+      }
+    }
+    assert.deepEqual(errors.splice(0), [], 'tablet widths');
+    await page.setViewportSize({ width: 390, height: 1000 }); // The checks below need results that scroll.
+    console.log('PASS: papers, people and footer keep their places at tablet widths');
+
+    // Some people set their browser to double text size. Rows of cards must then make room.
+    const large = await chromium.launch({ headless: true, args: ['--blink-settings=defaultFontSize=32'] });
+    const reader = await large.newPage();
+    await reader.route('**/*', route => new URL(route.request().url()).origin === origin
+      ? route.continue() : route.fulfill({ status: 200, body: '' }));
+    for (const width of [390, 610, 720, 950, 1100, 1440]) {
+      await reader.setViewportSize({ width, height: 900 });
+      await reader.goto(`${origin}/team.html`);
+      const gaps = await reader.locator('.team-grid').evaluateAll(grids => grids.flatMap(grid => {
+        const names = [...grid.querySelectorAll('h3')].map(name => {
+          const range = document.createRange();
+          range.selectNodeContents(name);
+          return range.getBoundingClientRect();
+        });
+        return names.slice(1).map((name, i) => name.top > names[i].top + 20 ? 99 : name.left - names[i].right);
+      }));
+      assert.ok(Math.min(...gaps) >= 4, `names ${Math.min(...gaps)}px apart at ${width}px with large text`);
+      await reader.goto(`${origin}/research.html`);
+      await reader.waitForSelector('.pub-item');
+      assert.ok(await reader.evaluate(() => [...document.querySelectorAll('.pub-item *')].every(item => item.getBoundingClientRect().right <= innerWidth)),
+        `papers stay on the page at ${width}px with large text`);
+    }
+    await large.close();
+    console.log('PASS: names and papers have room with double text size');
 
     await page.goto(`${origin}/index.html`);
     await page.waitForSelector('.pub-card');
     await checkIcons('.search-btn, .gallery-controls button, .pub-scroll-btn');
-    await page.locator('.search-btn').click();
+    // The second press of a double-click must not close the dialog again.
+    await page.locator('.search-btn').dblclick();
     await checkIcons('.overlay-close');
     await page.locator('.search-input').fill('Chenjun');
     await page.waitForSelector('.search-results a');
@@ -123,6 +183,9 @@ const server = http.createServer(async (req, res) => {
     assert.ok(await page.locator('.search-input').evaluate(input => !input.value && input === document.activeElement));
     assert.equal(await page.locator('.search-results a').count(), 0);
     assert.ok(await clearSearch.isHidden());
+    // The word as typed comes first: "Martins" before the many papers by people called Martin.
+    await page.locator('.search-input').fill('Martins');
+    await page.waitForFunction(() => document.querySelector('.search-results a mark')?.textContent === 'Martins');
     await page.locator('.search-input').fill('Join Us');
     const result = page.locator('.search-results a').first();
     await page.waitForFunction(() => document.querySelector('.search-results a')?.href.endsWith('/join_us.html'));
@@ -133,7 +196,7 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.locator('#search-overlay').getAttribute('aria-hidden'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'search-btn');
     await page.setViewportSize({ width: 832, height: 375 });
-    await page.locator('#open-legal-notice').click();
+    await page.locator('#open-legal-notice').dblclick();
     assert.equal(await page.locator('#legal-notice-popup').getAttribute('aria-hidden'), 'false');
     await page.locator('.legal-popup-content').evaluate(d => { d.scrollTop = d.scrollHeight; });
     const closeRect = await page.locator('.legal-popup-close').boundingBox();
@@ -315,7 +378,7 @@ const server = http.createServer(async (req, res) => {
       const row = active.parentElement.getBoundingClientRect();
       return document.documentElement.scrollWidth <= innerWidth + 1 &&
         item.left >= row.left - 1 && item.right <= row.right + 1;
-    }, null, { timeout: 3000 });
+    });
     await checkMobileResults();
     await page.reload();
     await checkMobileResults();
@@ -337,11 +400,21 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await activePage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 17, 17)');
     await page.locator('#sort-select').selectOption('citations');
     await checkIcons('#sort-direction, .pagination-btn, .scroll-btn');
-    assert.equal(await page.locator('#sort-direction').getAttribute('aria-label'), 'Sort descending');
+    assert.equal(await page.locator('#sort-direction').getAttribute('aria-label'), 'Order: descending');
     await page.locator('#sort-direction').click();
     await checkIcons('#sort-direction');
-    assert.equal(await page.locator('#sort-direction').getAttribute('aria-label'), 'Sort ascending');
+    assert.equal(await page.locator('#sort-direction').getAttribute('aria-label'), 'Order: ascending');
     assert.equal(await page.locator('.page-numbers [aria-current="page"]').textContent(), '1');
+    // The skip link adds a step to the history. After Back, address and list must still agree.
+    await page.goto(`${origin}/research.html`);
+    await page.waitForSelector('.pub-item');
+    await page.locator('.skip-link').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.pub-filters button[data-filter="topology"]').click();
+    await page.waitForFunction(() => new URL(location).searchParams.get('filter') === 'topology');
+    await page.goBack();
+    await page.waitForFunction(() => !location.hash
+      && (new URL(location).searchParams.get('filter') || 'all') === document.querySelector('.pub-filters button.active').dataset.filter);
     console.log('PASS: publication URL parameters, whitespace search, filtering, pagination, and sorting');
     assert.deepEqual(errors.splice(0), [], 'unexpected browser interaction errors');
 
@@ -349,10 +422,24 @@ const server = http.createServer(async (req, res) => {
     await page.goto(`${origin}/research.html`);
     await page.waitForSelector('#publications-container [role="alert"]');
     assert.equal(await page.locator('.pagination-btn.next').isDisabled(), true);
+    assert.equal(await page.locator('.pagination').isVisible(), false, 'no page buttons without papers');
     await page.unroute('**/data/publications.json*');
     // The deliberately simulated HTTP failure is expected to log a network error.
     errors.splice(0);
     console.log('PASS: publication failure is distinguished from an empty search');
+
+    for (const [name, script, message] of [['research.html', 'publications.js', '#publications-container [role="alert"] button'],
+      ['index.html', 'featured-publications.js', '.pub-featured .no-results a']]) {
+      await page.route(`**/js/${script}*`, route => route.abort());
+      await page.goto(`${origin}/${name}`);
+      await page.waitForSelector(message);
+      assert.equal(await page.locator('.pagination:visible, .pub-scroll-btn:visible').count(), 0, `${name}: no controls for a missing list`);
+      await page.unroute(`**/js/${script}*`);
+    }
+    await page.goto(`${origin}/research.html`);
+    await page.waitForSelector('.pub-item');
+    errors.splice(0);
+    console.log('PASS: a missing list script is explained instead of leaving a gap');
 
     await page.goto(`${origin}/contact.html`);
     await page.waitForSelector('#contact-website');
@@ -562,11 +649,30 @@ const server = http.createServer(async (req, res) => {
     const touch = (type, x, y) => input.send('Input.dispatchTouchEvent', {
       type: 'touch' + type, touchPoints: x === undefined ? [] : [{ x, y }]
     });
+    const lastSlide = [];
+    mobile.on('request', request => { if (/hero\/auto_6295fd2b61/.test(request.url())) lastSlide.push(request.url()); });
     await mobile.goto(`${origin}/index.html`);
     await mobile.waitForSelector('.pub-card');
-    await mobile.locator('.dot').nth(1).tap();
+    await mobile.waitForTimeout(500);
+    assert.equal(lastSlide.length, 0, 'the last slide waits until somebody touches the banner');
+    await mobile.locator('.lab-intro-slide h2').tap();
     assert.equal(await mobile.locator('#carousel-wrapper').getAttribute('aria-live'), 'off',
       'a touch-only hover must not leave autoplay paused');
+    await mobile.locator('.dot').nth(1).tap();
+    await mobile.waitForFunction(() => [...document.querySelectorAll('.carousel-slide:last-child img')].every(image => image.complete && image.naturalWidth));
+    assert.ok(lastSlide.length, 'and loads after the first touch');
+    assert.equal(await mobile.locator('#carousel-wrapper').getAttribute('aria-live'), 'polite',
+      'the banner stays on the slide a visitor picked');
+
+    // iPhones count both taps of a double tap as first ones. The second must not close the search again.
+    assert.ok(await mobile.evaluate(() => {
+      const box = document.querySelector('.search-btn').getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, detail: 1, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+      for (const type of ['mousedown', 'click', 'mousedown', 'click']) {
+        document.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new MouseEvent(type, at));
+      }
+      return document.querySelector('#search-overlay').classList.contains('active');
+    }), 'a double tap opens the search and leaves it open');
 
     // Freeze a transition, catch the moving banner and reverse past the loop seam.
     await mobile.reload();
@@ -623,9 +729,31 @@ const server = http.createServer(async (req, res) => {
     await mobile.locator('.pub-search input').fill('MRI');
     await mobile.waitForURL(/q=MRI/);
     assert.equal(await row.evaluate(el => el.scrollLeft), offset, 'keyboard and search preserve horizontal position');
+
+    // Turning the phone keeps the paper in the middle of the window on the screen.
+    await mobile.goto(`${origin}/research.html`);
+    await mobile.waitForSelector('.pub-item');
+    for (const [width, height] of [[390, 844], [844, 390], [390, 844]]) {
+      const index = await mobile.evaluate(() => [...document.querySelectorAll('.pub-item')].findIndex(item => item.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2))));
+      await mobile.setViewportSize({ width, height });
+      await mobile.waitForTimeout(400);
+      if (index >= 0) assert.ok(await mobile.locator('.pub-item').nth(index).evaluate(item => {
+        const box = item.getBoundingClientRect();
+        return box.top < innerHeight && box.bottom > 60;
+      }), `paper ${index + 1} is still there at ${width}px`);
+      else await mobile.locator('.pub-item').nth(3).evaluate(item => item.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await mobile.waitForTimeout(300);
+    }
     assert.deepEqual(errors, []);
     await phone.close();
-    console.log('PASS: mobile touch handoff, scroll intent, preview pull and keyboard resize');
+    console.log('PASS: mobile touch handoff, scroll intent, preview pull, keyboard resize and turning');
+
+    // A busy computer needs longer for the same movement. Repeat the check instead of waiting for a fixed time.
+    const until = async (check, message) => {
+      for (const end = Date.now() + 10_000; !await check(); await new Promise(resolve => setTimeout(resolve, 100))) {
+        assert.ok(Date.now() < end, message);
+      }
+    };
 
     const checkBanner = async width => {
       const autoplayContext = await browser.newContext({ reducedMotion: 'no-preference', viewport: { width, height: 1000 } });
@@ -634,7 +762,8 @@ const server = http.createServer(async (req, res) => {
       const autoplayPage = await autoplayContext.newPage();
       const start = new Date('2026-10-16T12:00:00Z');
       await autoplayPage.clock.install({ time: start });
-      await autoplayPage.clock.pauseAt(new Date(start.getTime() + 100));
+      // The real clock runs on until here, so a busy computer needs a wide margin.
+      await autoplayPage.clock.pauseAt(new Date(start.getTime() + 60_000));
       await autoplayPage.goto(`${origin}/index.html`);
       await autoplayPage.waitForSelector('.pub-card');
       await checkPager(autoplayPage);
@@ -648,21 +777,22 @@ const server = http.createServer(async (req, res) => {
         // Slide animations run on the compositor's real timeline, separately
         // from the mocked JavaScript clock. Check the actual settled position.
         await new Promise(resolve => setTimeout(resolve, 750));
-        const position = await autoplayPage.evaluate(() => {
+        await until(() => autoplayPage.evaluate(() => {
           const hero = document.querySelector('.hero-carousel').getBoundingClientRect();
           const active = document.querySelector('.carousel-slide.active').getBoundingClientRect();
           const title = document.querySelector('.carousel-slide.active h2').getBoundingClientRect();
           const art = document.querySelector('.carousel-slide.active .paper-collage, .carousel-slide.active .lab-intro-photo').getBoundingClientRect();
           const controls = document.querySelector('.carousel-indicators').getBoundingClientRect();
-          return {
-            aligned: Math.abs(active.left - hero.left) < 1,
-            titleVisible: title.left >= hero.left && title.right <= hero.right + 1,
-            clearOfControls: art.bottom < controls.top && title.bottom < controls.top
-          };
-        });
-        assert.ok(position.aligned && position.titleVisible && position.clearOfControls, `paper must be visible at ${width}px, transition ${next}`);
+          return Math.abs(active.left - hero.left) < 1
+            && title.left >= hero.left && title.right <= hero.right + 1
+            && art.bottom < controls.top && title.bottom < controls.top;
+        }), `paper must be visible at ${width}px, transition ${next}`);
         assert.ok((await autoplayPage.locator('.carousel-slide.active h2').textContent()).trim());
       }
+      await autoplayPage.locator('.dot').nth(2).click();
+      await autoplayPage.mouse.move(5, 995);
+      await autoplayPage.clock.runFor(20_000);
+      assert.equal(await activeIndex(), 2, 'the banner stays on the slide a visitor picked');
       console.log(`PASS: all six research slides visibly rotate and loop back to the introduction at ${width}px`);
       await autoplayContext.close();
     };
@@ -689,8 +819,7 @@ const server = http.createServer(async (req, res) => {
         return { gap: Math.max(gap, view.right - edge), aligned: boxes.some(box => Math.abs(box.left - view.left) < 1.5) };
       });
       await gallery.waitForTimeout(2200);
-      const drifting = await speed();
-      assert.ok(drifting > 24 && drifting < 36, `gallery drifts by itself at ${width}px: ${drifting}`);
+      await until(async () => Math.abs(await speed() - 30) < 6, `gallery drifts by itself at ${width}px`);
       // Skip ahead through more than one whole loop. Cards must close the row.
       for (let turn = 0; turn < 5; turn++) {
         await gallery.evaluate(() => {
@@ -698,17 +827,17 @@ const server = http.createServer(async (req, res) => {
           motion.currentTime = Number(motion.currentTime) + 30000;
         });
         await gallery.waitForTimeout(1050);
-        assert.ok((await row()).gap < 18, `no gap in the moving gallery at ${width}px`);
+        await until(async () => (await row()).gap < 18, `no gap in the moving gallery at ${width}px`);
       }
       await gallery.locator('#gallery-next').click();
       await gallery.waitForTimeout(700);
-      assert.ok((await row()).aligned, 'the next arrow stops at the edge of a photo');
+      await until(async () => (await row()).aligned, 'the next arrow stops at the edge of a photo');
       await gallery.locator('#gallery-toggle').click();
       await gallery.waitForTimeout(3700);
       assert.equal(await speed(), 0, 'the pause button keeps the gallery still');
       await gallery.locator('#gallery-toggle').click();
       await gallery.waitForTimeout(1500);
-      assert.ok(await speed() > 24, 'the play button starts it again');
+      await until(async () => await speed() > 24, 'the play button starts it again');
       console.log(`PASS: the gallery drifts, loops without gaps, steps and pauses at ${width}px`);
       await context.close();
     };

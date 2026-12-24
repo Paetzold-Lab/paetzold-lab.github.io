@@ -1,0 +1,2 @@
+# GitHub turns every .md file into a web page. These files are only for maintainers.
+exclude: [AGENTS.md, readme.md, scripts, tests]
