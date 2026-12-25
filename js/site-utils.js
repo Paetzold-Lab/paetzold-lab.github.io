@@ -11,7 +11,7 @@ function showsFocus(element) {
   try { return element.matches(":focus-visible"); } catch { return element === document.activeElement; }
 }
 
-const SITE_VERSION = "20261224a";
+const SITE_VERSION = "20261225a";
 
 const SITE_SCRIPT_URL = document.currentScript?.src
   ? new URL(document.currentScript.src, document.baseURI)
@@ -411,12 +411,4 @@ function tabInside(dialog, event) {
 
 function isReducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-}
-
-function debounce(fn, wait = 120) {
-  let timer;
-  return (...args) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), wait);
-  };
 }

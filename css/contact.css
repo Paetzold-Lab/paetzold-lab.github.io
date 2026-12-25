@@ -243,6 +243,4 @@
 .form-group + .form-status { margin: -1rem 0 2rem; scroll-margin-top: 5.5rem; } /* together with the field above */
 /* Not display: none. Screen readers only read out changes in a region that they already know. */
 .form-status:empty { margin: 0; }
-.contact-alternative { margin-top: 1.25rem; font-size: 0.95rem; overflow-wrap: anywhere; }
-.contact-alternative a { text-decoration: underline; text-underline-offset: 3px; }
 .submit-btn:disabled { cursor: progress; }
